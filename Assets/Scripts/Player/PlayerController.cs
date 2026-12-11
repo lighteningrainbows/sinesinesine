@@ -22,9 +22,9 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private float maxCameraAngle = 80f;
 
     private Rigidbody rb;
+    private PlayerHealth health;
     private PlayerCombat combat;
     private PlayerDodge dodge;
-    private int previousDodgeSide;
 
     private Vector2 moveInput;
     private Vector2 lookInput;
@@ -42,17 +42,23 @@ public class PlayerController : MonoBehaviour
         }
     }
 
+    [SerializeField, Min(0f)] private float turnSpeed = 720f;
     private float cameraPitch;
+    private float cameraYaw;
+    private Quaternion ViewRotation => Quaternion.Euler(0f, cameraYaw, 0f);
 
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
+        health = GetComponent<PlayerHealth>();
         combat = GetComponent<PlayerCombat>();
         dodge = GetComponent<PlayerDodge>();
         if (dodge == null) dodge = gameObject.AddComponent<PlayerDodge>();
 
+        cameraYaw = transform.eulerAngles.y;
         if (cameraTransform != null)
         {
+            cameraYaw = cameraTransform.eulerAngles.y;
             cameraPitch = cameraTransform.localEulerAngles.x;
 
             if (cameraPitch > 180f)
@@ -62,6 +68,7 @@ public class PlayerController : MonoBehaviour
 
     private void Update()
     {
+        if (GameUIController.BlocksGameplayInput) return;
         ReadInput();
         ReadDodgeInput();
         RotateCamera();
@@ -69,6 +76,14 @@ public class PlayerController : MonoBehaviour
 
     private void FixedUpdate()
     {
+        if (health != null && health.CurrentHP <= 0)
+        {
+            Vector3 stopped = rb.linearVelocity;
+            stopped.x = stopped.z = 0f;
+            rb.linearVelocity = stopped;
+            jumpInput = false;
+            return;
+        }
         if ((dodge != null && dodge.ControlsMovement) ||
             (combat != null && combat.ControlsMovement))
         {
@@ -81,6 +96,18 @@ public class PlayerController : MonoBehaviour
         {
             Jump();
             jumpInput = false;
+        }
+    }
+
+    public void SuspendInput()
+    {
+        moveInput = lookInput = Vector2.zero;
+        jumpInput = runInput = false;
+        if (!combat.ControlsMovement && !dodge.ControlsMovement)
+        {
+            Vector3 velocity = rb.linearVelocity;
+            velocity.x = velocity.z = 0f;
+            rb.linearVelocity = velocity;
         }
     }
 
@@ -177,7 +204,7 @@ public class PlayerController : MonoBehaviour
         // 左右入力中にBボタンを押した場合だけ回避
         if (side != 0 && pressed)
         {
-            if (dodge.RequestDodge(side))
+            if (dodge.RequestDodge(side, ViewRotation))
             {
                 jumpInput = false;
             }
@@ -194,20 +221,12 @@ public class PlayerController : MonoBehaviour
         if (runInput)
             speed *= 1.5f;
 
-        Vector3 forward = transform.forward;
-        Vector3 right = transform.right;
-
-        forward.y = 0f;
-        right.y = 0f;
-
-        forward.Normalize();
-        right.Normalize();
-
-        Vector3 direction =
-            forward * moveInput.y +
-            right * moveInput.x;
-
+        // Movement uses the camera heading, independently of the character's turn.
+        Vector3 direction = ViewRotation * new Vector3(moveInput.x, 0f, moveInput.y);
         direction = Vector3.ClampMagnitude(direction, 1f);
+        if (direction.sqrMagnitude > .0001f)
+            rb.rotation = Quaternion.RotateTowards(rb.rotation, Quaternion.LookRotation(direction),
+                turnSpeed * Time.fixedDeltaTime);
 
         Vector3 velocity = rb.linearVelocity;
 
@@ -246,14 +265,10 @@ public class PlayerController : MonoBehaviour
         float mouseOrStickX = lookInput.x;
         float mouseOrStickY = lookInput.y;
 
-        // プレイヤー本体を左右に回転
         if ((dodge == null || !dodge.ControlsMovement) &&
-            (combat == null || !combat.ControlsMovement)) transform.Rotate(
-            Vector3.up,
-            mouseOrStickX * cameraSensitivity * Time.deltaTime
-        );
+            (combat == null || !combat.ControlsMovement))
+            cameraYaw += mouseOrStickX * cameraSensitivity * Time.deltaTime;
 
-        // カメラを上下に回転
         cameraPitch -=
             mouseOrStickY * cameraSensitivity * Time.deltaTime;
 
@@ -263,7 +278,12 @@ public class PlayerController : MonoBehaviour
             maxCameraAngle
         );
 
-        cameraTransform.localRotation =
-            Quaternion.Euler(cameraPitch, 0f, 0f);
+    }
+
+    private void LateUpdate()
+    {
+        // CameraPitch is a child of the body: keep its world heading while the body turns.
+        if (cameraTransform != null)
+            cameraTransform.rotation = Quaternion.Euler(cameraPitch, cameraYaw, 0f);
     }
 }

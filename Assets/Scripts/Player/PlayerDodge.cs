@@ -42,7 +42,7 @@ public class PlayerDodge : MonoBehaviour
     }
 
     // Dodge has no invulnerability or cooldown. Only a fresh input after recovery is required.
-    public bool RequestDodge(float horizontalInput)
+    public bool RequestDodge(float horizontalInput, Quaternion? referenceRotation = null)
     {
         if (!isActiveAndEnabled || ControlsMovement || body.isKinematic ||
             Mathf.Abs(horizontalInput) < lateralThreshold ||
@@ -51,7 +51,8 @@ public class PlayerDodge : MonoBehaviour
         if (combat != null) combat.CancelCombo();
         savedGravity = body.useGravity;
         startedAirborne = !IsGrounded();
-        direction = body.rotation * Vector3.right * Mathf.Sign(horizontalInput);
+        // Input-driven dodges stay left/right relative to the view even after walking turns the body.
+        direction = (referenceRotation ?? body.rotation) * Vector3.right * Mathf.Sign(horizontalInput);
         direction.y = 0f;
         direction.Normalize();
         elapsed = 0f;

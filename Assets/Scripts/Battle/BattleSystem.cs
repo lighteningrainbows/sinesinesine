@@ -2,6 +2,7 @@ using UnityEngine;
 
 public class BattleSystem : MonoBehaviour
 {
+    public static event System.Action<GameObject, GameObject, int, TypeRelation> DamageApplying;
     public static BattleSystem Instance
     {
         get;
@@ -157,6 +158,7 @@ public class BattleSystem : MonoBehaviour
             $"Damage = {finalDamage}"
         );
 
+        if (finalDamage > 0) DamageApplying?.Invoke(attacker, actualTarget, Mathf.Min(finalDamage, damageable.CurrentHP), relation);
         if (enemyHealth != null)
             enemyHealth.TakeDamage(finalDamage, attacker.transform.position, knockback);
         else

@@ -40,6 +40,7 @@ public class EnemyController : MonoBehaviour
     private bool isEndingBossKnockback;
     private readonly RaycastHit[] groundHits = new RaycastHit[16];
 
+    public bool HasDetectedPlayer => hasDetectedPlayer && (health == null || health.CurrentHP > 0);
     public EnemyState CurrentState => currentState;
     public Transform CurrentTarget => currentTarget;
     public Vector3 WaitingPosition => waitingPosition;

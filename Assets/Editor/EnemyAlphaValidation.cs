@@ -19,6 +19,7 @@ public static class EnemyAlphaValidation
     private const string TigerRunKey = "EnemyAlphaValidation.IncludeTiger";
     private const string TigerOnlyKey = "EnemyAlphaValidation.TigerOnly";
     private const string RobotRunKey = "EnemyAlphaValidation.RobotModels";
+    private const string CharacterRunKey = "EnemyAlphaValidation.PlayerCharacter";
     private static IEnumerator checks;
     private static Until pending;
     private static float nextTime;
@@ -47,6 +48,7 @@ public static class EnemyAlphaValidation
     public static void RunBatch()
     {
         SessionState.SetBool(TigerRunKey, false);
+        SessionState.SetBool(CharacterRunKey, false);
         SessionState.SetBool(RobotRunKey, false);
         SessionState.SetBool(TigerOnlyKey, false);
         SessionState.SetBool(DodgeRunKey, false);
@@ -67,6 +69,7 @@ public static class EnemyAlphaValidation
     public static void RunBossBatch()
     {
         SessionState.SetBool(TigerRunKey, false);
+        SessionState.SetBool(CharacterRunKey, false);
         SessionState.SetBool(RobotRunKey, false);
         SessionState.SetBool(TigerOnlyKey, false);
         SessionState.SetBool(DodgeRunKey, false);
@@ -88,6 +91,7 @@ public static class EnemyAlphaValidation
     public static void RunComboBatch()
     {
         SessionState.SetBool(TigerRunKey, false);
+        SessionState.SetBool(CharacterRunKey, false);
         SessionState.SetBool(RobotRunKey, false);
         SessionState.SetBool(TigerOnlyKey, false);
         SessionState.SetBool(DodgeRunKey, false);
@@ -109,6 +113,7 @@ public static class EnemyAlphaValidation
     public static void RunComboOnlyBatch()
     {
         SessionState.SetBool(TigerRunKey, false);
+        SessionState.SetBool(CharacterRunKey, false);
         SessionState.SetBool(RobotRunKey, false);
         SessionState.SetBool(TigerOnlyKey, false);
         SessionState.SetBool(DodgeRunKey, false);
@@ -126,6 +131,7 @@ public static class EnemyAlphaValidation
         // Respect cancellation before opening any scenes from the editor menu.
         if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
         SessionState.SetBool(TigerRunKey, false);
+        SessionState.SetBool(CharacterRunKey, false);
         SessionState.SetBool(RobotRunKey, false);
         SessionState.SetBool(TigerOnlyKey, false);
         SessionState.SetBool(DodgeRunKey, true);
@@ -151,12 +157,16 @@ public static class EnemyAlphaValidation
     [MenuItem("Tools/Enemies/Validate Power Balance Gun And Combat")]
     public static void RunRobotModelsBatch() => StartTigerChecks(false, true);
     public static void RunRobotModelsOnlyBatch() => StartTigerChecks(true, true);
+    [MenuItem("Tools/Player/Validate Character And All Combat")]
+    public static void RunPlayerCharacterBatch() => StartTigerChecks(false, false, true);
+    public static void RunPlayerCharacterOnlyBatch() => StartTigerChecks(true, false, true);
 
-    private static void StartTigerChecks(bool onlyTiger, bool robotModels = false)
+    private static void StartTigerChecks(bool onlyTiger, bool robotModels = false, bool playerCharacter = false)
     {
         if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
         SessionState.SetBool(TigerRunKey, true);
-        SessionState.SetBool(RobotRunKey, robotModels);
+        SessionState.SetBool(RobotRunKey, robotModels || (playerCharacter && !onlyTiger));
+        SessionState.SetBool(CharacterRunKey, playerCharacter);
         SessionState.SetBool(TigerOnlyKey, onlyTiger);
         SessionState.SetBool(DodgeRunKey, !onlyTiger);
         SessionState.SetBool(ComboOnlyKey, false);
@@ -164,7 +174,8 @@ public static class EnemyAlphaValidation
         SessionState.SetBool(BossRunKey, !onlyTiger);
         try
         {
-            if (robotModels) { EnemyRobotModelSetup.Apply(); EnemyRobotModelValidation.ValidateAssets(); }
+            if (playerCharacter) { PlayerCharacterSetup.Apply(); PlayerCharacterValidation.ValidateAssets(); }
+            else if (robotModels) { EnemyRobotModelSetup.Apply(); EnemyRobotModelValidation.ValidateAssets(); }
             else TigerCompanionSetup.Apply();
             TigerCompanionValidation.ValidateAssets();
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -211,10 +222,12 @@ public static class EnemyAlphaValidation
     private static void OnPlayModeChanged(PlayModeStateChange change)
     {
         if (change != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(RunKey, false)) return;
+        GameUIController.SuppressModalScreensForValidation = true;
         assertions = 0;
         hasFailed = false;
         results.Clear();
-        checks = SessionState.GetBool(TigerOnlyKey, false) && SessionState.GetBool(RobotRunKey, false) ? EnemyRobotModelValidation.RunChecks() :
+        checks = SessionState.GetBool(TigerOnlyKey, false) && SessionState.GetBool(CharacterRunKey, false) ? PlayerCharacterValidation.RunChecks() :
+            SessionState.GetBool(TigerOnlyKey, false) && SessionState.GetBool(RobotRunKey, false) ? EnemyRobotModelValidation.RunChecks() :
             SessionState.GetBool(TigerOnlyKey, false) ? TigerCompanionValidation.RunChecks() :
             SessionState.GetBool(ComboOnlyKey, false) ? PlayerComboValidation.RunChecks() :
             SessionState.GetBool(BossRunKey, false) ? RunAllChecks() : RunChecks();
@@ -546,6 +559,11 @@ public static class EnemyAlphaValidation
             IEnumerator robots = EnemyRobotModelValidation.RunChecks();
             while (robots.MoveNext()) yield return robots.Current;
         }
+        if (SessionState.GetBool(CharacterRunKey, false))
+        {
+            IEnumerator character = PlayerCharacterValidation.RunChecks();
+            while (character.MoveNext()) yield return character.Current;
+        }
     }
 
     private static EnemyController FindRespawnEnemy()
@@ -660,8 +678,9 @@ public static class EnemyAlphaValidation
         bool dodgeRun = SessionState.GetBool(DodgeRunKey, false);
         bool tigerRun = SessionState.GetBool(TigerRunKey, false);
         bool robots = SessionState.GetBool(RobotRunKey, false);
-        File.WriteAllLines(robots ? ".utmp/enemy-model-validation.txt" : tigerRun ? ".utmp/tiger-validation.txt" : dodgeRun ? ".utmp/dodge-validation.txt" : comboRun ? ".utmp/combo-validation.txt" : bossRun ? ".utmp/boss-validation.txt" : ".utmp/enemy-alpha-validation.txt", results);
-        Debug.Log($"{(robots ? "ENEMY_MODELS" : tigerRun ? "TIGER" : dodgeRun ? "DODGE" : comboRun ? "COMBO" : bossRun ? "BOSS" : "ENEMY_ALPHA")}_VALIDATION_PASSED: {assertions} checks");
+        bool character = SessionState.GetBool(CharacterRunKey, false);
+        File.WriteAllLines(character ? ".utmp/player-character-validation.txt" : robots ? ".utmp/enemy-model-validation.txt" : tigerRun ? ".utmp/tiger-validation.txt" : dodgeRun ? ".utmp/dodge-validation.txt" : comboRun ? ".utmp/combo-validation.txt" : bossRun ? ".utmp/boss-validation.txt" : ".utmp/enemy-alpha-validation.txt", results);
+        Debug.Log($"{(character ? "PLAYER_CHARACTER" : robots ? "ENEMY_MODELS" : tigerRun ? "TIGER" : dodgeRun ? "DODGE" : comboRun ? "COMBO" : bossRun ? "BOSS" : "ENEMY_ALPHA")}_VALIDATION_PASSED: {assertions} checks");
         if (Application.isBatchMode) EditorApplication.Exit(0);
         else EditorApplication.isPlaying = false;
     }
@@ -678,8 +697,9 @@ public static class EnemyAlphaValidation
         bool dodgeRun = SessionState.GetBool(DodgeRunKey, false);
         bool tigerRun = SessionState.GetBool(TigerRunKey, false);
         bool robots = SessionState.GetBool(RobotRunKey, false);
-        File.WriteAllLines(robots ? ".utmp/enemy-model-validation.txt" : tigerRun ? ".utmp/tiger-validation.txt" : dodgeRun ? ".utmp/dodge-validation.txt" : comboRun ? ".utmp/combo-validation.txt" : bossRun ? ".utmp/boss-validation.txt" : ".utmp/enemy-alpha-validation.txt", results);
-        Debug.LogError((robots ? "ENEMY_MODELS" : tigerRun ? "TIGER" : dodgeRun ? "DODGE" : comboRun ? "COMBO" : bossRun ? "BOSS" : "ENEMY_ALPHA") + "_VALIDATION_FAILED: " + error);
+        bool character = SessionState.GetBool(CharacterRunKey, false);
+        File.WriteAllLines(character ? ".utmp/player-character-validation.txt" : robots ? ".utmp/enemy-model-validation.txt" : tigerRun ? ".utmp/tiger-validation.txt" : dodgeRun ? ".utmp/dodge-validation.txt" : comboRun ? ".utmp/combo-validation.txt" : bossRun ? ".utmp/boss-validation.txt" : ".utmp/enemy-alpha-validation.txt", results);
+        Debug.LogError((character ? "PLAYER_CHARACTER" : robots ? "ENEMY_MODELS" : tigerRun ? "TIGER" : dodgeRun ? "DODGE" : comboRun ? "COMBO" : bossRun ? "BOSS" : "ENEMY_ALPHA") + "_VALIDATION_FAILED: " + error);
         // Do not shut Unity down reentrantly from an asset-loading/log callback.
         if (Application.isBatchMode) EditorApplication.delayCall += () => EditorApplication.Exit(1);
         else EditorApplication.isPlaying = false;
@@ -687,6 +707,7 @@ public static class EnemyAlphaValidation
 
     private static void Cleanup()
     {
+        GameUIController.SuppressModalScreensForValidation = false;
         SessionState.SetBool(RunKey, false);
         Application.logMessageReceived -= OnLog;
         EditorApplication.update -= Tick;

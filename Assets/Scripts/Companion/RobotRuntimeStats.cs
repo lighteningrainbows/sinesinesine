@@ -74,8 +74,15 @@ public class RobotRuntimeStats : MonoBehaviour, IDamageable
         }
     }
 
-    private void Awake()
+    private void Awake() => EnsureInitialized();
+
+    public void EnsureInitialized()
     {
+        if (cachedLevel >= 0)
+        {
+            if (experienceComponent != null && experienceComponent.Level != cachedLevel) UpdateStats(false);
+            return;
+        }
         if (companionController == null)
             companionController =
                 GetComponent<CompanionController>();
@@ -97,6 +104,13 @@ public class RobotRuntimeStats : MonoBehaviour, IDamageable
         UpdateStats(true);
 
         currentHP = maxHP;
+    }
+
+    public void RestoreHealth(int amount)
+    {
+        EnsureInitialized();
+        UpdateStats(false);
+        currentHP = Mathf.Clamp(amount, 0, maxHP);
     }
 
     private void Update()

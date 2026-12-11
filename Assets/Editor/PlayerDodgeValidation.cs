@@ -115,14 +115,18 @@ public static class PlayerDodgeValidation
         yield return new EnemyAlphaValidation.Until(() => !dodge.IsDodging,
             "Dodge: airborne motion releases controls immediately without recovery");
         float stoppedX = body.position.x;
+        Vector3 airStopped = body.position;
+        Vector3 viewForward = Vector3.ProjectOnPlane(player.GetComponentInChildren<Camera>().transform.forward, Vector3.up).normalized;
+        Vector3 viewRight = Vector3.Cross(Vector3.up, viewForward);
         Check(Time.time - airStarted >= .49f && Time.time - airStarted < .6f && body.useGravity &&
             body.position.y > origin.y + 1f, "Dodge: aerial dodge keeps its motion duration but has no falling lockout");
         Check(combo.RequestAttack(), "Dodge: an attack is accepted immediately after aerial dodge motion");
         combo.CancelCombo();
         InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
         yield return .08f;
-        Check(!dodge.ControlsMovement && body.linearVelocity.z > 3f && Mathf.Abs(body.position.x - stoppedX) < .01f,
-            "Dodge: normal movement resumes during the fall after an aerial dodge");
+        Check(!dodge.ControlsMovement && Vector3.Dot(body.linearVelocity, viewForward) > 3f &&
+            Mathf.Abs(Vector3.Dot(body.position - airStopped, viewRight)) < .01f,
+            "Dodge: normal camera-relative movement resumes during the fall after an aerial dodge");
         InputSystem.QueueStateEvent(keyboard, new KeyboardState());
         yield return new EnemyAlphaValidation.Until(() => body.position.y < origin.y + .03f,
             "Dodge: aerial dodge reaches the ground normally");
@@ -175,7 +179,7 @@ public static class PlayerDodgeValidation
         Reset(player, origin);
         InputSystem.QueueStateEvent(gamepad, new GamepadState { leftStick = Vector2.up }.WithButton(GamepadButton.East));
         yield return .12f;
-        Check(!dodge.IsDodging && body.linearVelocity.z > 5.5f, "Dodge: forward plus B retains the existing run control");
+        Check(!dodge.IsDodging && Vector3.Dot(body.linearVelocity, viewForward) > 5.5f, "Dodge: forward plus B retains the existing run control");
         InputSystem.QueueStateEvent(gamepad, new GamepadState { leftStick = Vector2.left }.WithButton(GamepadButton.East));
         yield return .06f;
         Check(!dodge.IsDodging, "Dodge: changing direction with B held does not create a fresh dodge press");
@@ -193,13 +197,18 @@ public static class PlayerDodgeValidation
         yield return new EnemyAlphaValidation.Until(() => dodge.IsMoving, "Dodge: rightward left-stick input plus B starts the right hop");
         InputSystem.QueueStateEvent(gamepad, new GamepadState());
         yield return new EnemyAlphaValidation.Until(() => !dodge.IsDodging, "Dodge: gamepad right hop completes");
-        Check(Mathf.Abs(body.position.x - origin.x - distance) < .035f, "Dodge: gamepad hop preserves the configured distance");
+        Check(Mathf.Abs(Vector3.Dot(body.position - origin, viewRight) - distance) < .035f &&
+            Mathf.Abs(Vector3.Dot(body.position - origin, viewForward)) < .035f,
+            "Dodge: gamepad hop preserves the configured distance relative to the camera");
 
         Reset(player, origin + Vector3.up * 3f);
         dodge.RequestDodge(1f);
         yield return .1f;
         dodge.enabled = false;
-        Check(!dodge.IsDodging && body.useGravity && player.GetComponent<MeshRenderer>().enabled,
+        bool modelVisible = player.GetComponent<PlayerCharacterAnimation>() != null
+            ? player.GetComponent<PlayerCharacterAnimation>().Animator.GetComponentInChildren<Renderer>().enabled
+            : player.GetComponent<MeshRenderer>().enabled;
+        Check(!dodge.IsDodging && body.useGravity && modelVisible,
             "Dodge: disabling evasion restores gravity and the original player model");
         dodge.enabled = true;
         Reset(player, origin);
@@ -239,8 +248,12 @@ public static class PlayerDodgeValidation
 
     private static void Capture(GameObject player)
     {
-        Check(player.transform.Find("DodgeModel").gameObject.activeSelf &&
-            !player.GetComponent<MeshRenderer>().enabled,
+        Transform model = player.transform.Find("PlayerVisual");
+        bool visibleHop = player.GetComponent<PlayerCharacterAnimation>() != null
+            ? model != null && model.gameObject.activeInHierarchy && Quaternion.Angle(model.localRotation, Quaternion.identity) > 2f
+            : player.transform.Find("DodgeModel").gameObject.activeSelf;
+        Check(visibleHop && !player.GetComponent<MeshRenderer>().enabled &&
+            player.GetComponent<Collider>().enabled && Vector3.Angle(player.transform.up, Vector3.up) < .1f,
             "Dodge: the visible hop animates the model without rotating or disabling collision");
         Camera camera = player.GetComponentInChildren<Camera>();
         var target = new RenderTexture(1280, 720, 24);
@@ -264,7 +277,11 @@ public static class PlayerDodgeValidation
         originalBackground = Application.runInBackground;
         Application.runInBackground = true;
         originalSettings = InputSystem.settings;
+        if (originalSettings == null) originalSettings = ScriptableObject.CreateInstance<InputSettings>();
+        // Scene loading can unload a settings object held only by the input manager.
+        if (!EditorUtility.IsPersistent(originalSettings)) originalSettings.hideFlags = HideFlags.HideAndDontSave;
         testSettings = Object.Instantiate(originalSettings);
+        testSettings.hideFlags = HideFlags.HideAndDontSave;
         testSettings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
         testSettings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
         InputSystem.settings = testSettings;

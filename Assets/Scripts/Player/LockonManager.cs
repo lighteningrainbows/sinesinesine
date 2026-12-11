@@ -39,7 +39,7 @@ public class LockonManager : MonoBehaviour
 
     private void Update()
     {
-        HandleInput();
+        if (!GameUIController.BlocksGameplayInput) HandleInput();
 
         ValidateCurrentTarget();
     }

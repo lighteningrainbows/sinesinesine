@@ -38,6 +38,9 @@ public class PlayerCombat : MonoBehaviour
     public int ComboStep => comboStep;
     public bool HasBufferedAttack => queued;
     public float AttackProgress => swinging ? Mathf.Clamp01(elapsed / SwingDuration) : 0f;
+    public float CurrentSwingDuration => SwingDuration;
+    public bool IsSwinging => swinging;
+    public int AttackSequence { get; private set; }
     private float SwingDuration => comboStep == 3 ? finishDuration : normalDuration;
     private int TargetMask => targetLayer.value | LayerMask.GetMask("Enemy", "Companion");
 
@@ -53,8 +56,8 @@ public class PlayerCombat : MonoBehaviour
     {
         if (health != null && health.CurrentHP <= 0) { CancelCombo(); return; }
         if (!IsAttacking && comboStep > 0 && Time.time > chainUntil) comboStep = 0;
-        if ((Gamepad.current != null && Gamepad.current.buttonNorth.wasPressedThisFrame) ||
-            (Keyboard.current != null && Keyboard.current.jKey.wasPressedThisFrame)) RequestAttack();
+        if (!GameUIController.BlocksGameplayInput && ((Gamepad.current != null && Gamepad.current.buttonNorth.wasPressedThisFrame) ||
+            (Keyboard.current != null && Keyboard.current.jKey.wasPressedThisFrame))) RequestAttack();
         UpdateFeedback();
     }
 
@@ -77,6 +80,7 @@ public class PlayerCombat : MonoBehaviour
 
     private void BeginSwing()
     {
+        AttackSequence++;
         comboStep++;
         swinging = true;
         lifting = queued = hit = false;

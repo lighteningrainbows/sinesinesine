@@ -135,7 +135,7 @@ public static class BossEncounterValidation
         yield return new EnemyAlphaValidation.Until(() => combat.IsAttacking, "Boss starts its strong attack");
         Check(combat.IsStrongAttack && combat.CurrentAttackDamage == 40 &&
             combat.CurrentAttackDuration == 2 && combat.CurrentAttackArea == Vector2.one * 2,
-            "Strong attack commits its own damage, duration and larger area");
+            $"Strong attack commits its own damage, duration and larger area (strong={combat.IsStrongAttack}, damage={combat.CurrentAttackDamage}, duration={combat.CurrentAttackDuration}, area={combat.CurrentAttackArea}, sequence={combat.AttackSequence})");
         yield return .04f;
         Check(boss.transform.Find("AttackWarning").gameObject.activeSelf,
             "Attack wind-up shows the ground warning");
