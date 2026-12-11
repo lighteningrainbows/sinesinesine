@@ -62,6 +62,8 @@ public class CompanionManager : MonoBehaviour
 
     private void Update()
     {
+        if (GameUIController.BlocksGameplayInput) return;
+        if (ActiveCompanion != null && !CanDeploy(ActiveCompanion)) SwitchNext();
         HandleSwitchInput();
     }
 
@@ -153,16 +155,11 @@ public class CompanionManager : MonoBehaviour
             companions.Length <= 1)
             return;
 
-        int nextIndex =
-            activeCompanionIndex + 1;
-
-        if (nextIndex >=
-            companions.Length)
+        for (int offset = 1; offset < companions.Length; offset++)
         {
-            nextIndex = 0;
+            int nextIndex = (activeCompanionIndex + offset) % companions.Length;
+            if (CanDeploy(companions[nextIndex])) { SwitchTo(nextIndex); return; }
         }
-
-        SwitchTo(nextIndex);
     }
 
     public void SwitchPrevious()
@@ -171,16 +168,11 @@ public class CompanionManager : MonoBehaviour
             companions.Length <= 1)
             return;
 
-        int previousIndex =
-            activeCompanionIndex - 1;
-
-        if (previousIndex < 0)
+        for (int offset = 1; offset < companions.Length; offset++)
         {
-            previousIndex =
-                companions.Length - 1;
+            int previousIndex = (activeCompanionIndex - offset + companions.Length) % companions.Length;
+            if (CanDeploy(companions[previousIndex])) { SwitchTo(previousIndex); return; }
         }
-
-        SwitchTo(previousIndex);
     }
 
     // ŽÀÛ‚ÌŒð‘ã
@@ -204,7 +196,7 @@ public class CompanionManager : MonoBehaviour
         CompanionController newActive =
             companions[index];
 
-        if (newActive == null)
+        if (!CanDeploy(newActive))
             return;
 
         // ˆÈ‘OŽc‚µ‚Ä‚¢‚½–¡•û‚ðÁ‚·
@@ -256,6 +248,15 @@ public class CompanionManager : MonoBehaviour
         Debug.Log(
             $"–¡•ûŒð‘ã : {newActive.gameObject.name}"
         );
+    }
+
+    private bool CanDeploy(CompanionController actor)
+    {
+        if (actor == null) return false;
+        var stats = actor.GetComponent<RobotRuntimeStats>();
+        if (stats == null) return true;
+        stats.EnsureInitialized();
+        return stats.CurrentHP > 0;
     }
 
     public int GetActiveCompanionIndex()

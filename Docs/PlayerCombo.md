@@ -29,7 +29,7 @@
 - モーション時間・入力猶予はExcelに指定がないため、通常0.32秒、フィニッシュ0.42秒、判定はモーションの半分の時点に設定。PlayerCombat の Inspector で調整できます。旧 PlayerData.AttackInterval はコンボの段間隔には使用しません。
 - フィニッシュには停止時間の指定がないため、通常の0.2秒停止は入れずに落下します。
 - 高さは仕様の速度と角度から重力に従って計算します。フィニッシュは通常重力で約0.28m上昇してから落下に移ります。
-- 正式なキャラクターモーションが未配置のため、攻撃の軌跡による仮の視覚表現です。
+- 2026-12-04提供のプレイヤーモデルと攻撃1〜3のモーションを設定。既存の攻撃軌跡も併用します。
 
 ## 検証
 
@@ -41,3 +41,32 @@ Unity メニュー **Tools > Player > Validate Combo And Combat**。
 攻撃軌跡の実シーン画像は `.utmp/player-combo.png`。
 
 2026-10-28の味方ノックバック修正後、`EnemyAlphaValidation.RunDodgeBatch` で通常敵・強敵・コンボ・回避を合わせて **284項目通過**。固定中／出撃中の味方のHP不変、連続命中時の復帰、着地後の追従再開、吹き飛び中の切り替え・無効化を確認。結果は `.utmp/dodge-validation.txt`。
+
+## 2026-12-04：プレイヤーモデルと6モーション
+
+提供元: `C:/Users/kaiwa/Downloads/gigafile-1210-e99bd8f1fc66753f7788c5f8340df46a/model/model`。ユーザー指定により `Double Leg Takedown - Attacker.fbx` はコピーも取り込みも行わない。
+
+| 元ファイル | ゲーム内の動作 |
+|---|---|
+| Anim_Idle.fbx | 待機。モデル本体・材質・テクスチャもこのFBXを使用 |
+| Anim_walking.fbx | 歩行 |
+| Anim_standardrun.fbx | 走行 |
+| Anim_1attack.fbx | コンボ通常① |
+| Anim_2attack.fbx | コンボ通常② |
+| Anim_3attack.fbx | フィニッシュ |
+
+- 格納先は `Assets/Models/PlayerCharacter`。6ファイルを人型として読み込み、Idle／Walk／Runのみループする。各ファイルの人型Avatarが有効であることを確認。
+- Boot・探索シーンの既存プレイヤーに `PlayerVisual` を追加。身長を約2.15m（初期表示の1.85mから約16%拡大）に合わせ、元のカプセル表示を隠す。足元を地面に合わせ、元のRigidbody・Collider・プレイヤーデータを使用する。
+- 攻撃のダメージ・踏み込み・先行入力・硬直の処理は既存のPlayerCombatが担当。モーションの再生速度を既存の通常0.32秒／フィニッシュ0.42秒へ合わせる。Root Motionは使わない。
+- 回避で攻撃を中断すると、攻撃モーションも中断する。専用の回避・ジャンプモーションは提供ファイルにないため、既存の物理挙動と子モデルの傾きで表示する。
+- ユーザーが三人称を指定。既存のカメラをCameraPitchの子へ移し、プレイヤーの後方3.2mから追従する。左右・上下の既存入力を使用し、壁までの距離を調べてカメラを手前へ寄せる。頭の中が映る近距離では体を一時的に隠す。
+- モデル・アニメーション・カメラの設定は **Tools > Player > Apply Character And Six Animations**。全体検証は **Tools > Player > Validate Character And All Combat**（`EnemyAlphaValidation.RunPlayerCharacterBatch`）、プレイヤー単体は `RunPlayerCharacterOnlyBatch`。
+- 結果は `.utmp/player-character-validation.txt`、画像は `.utmp/player-character.png` と `.utmp/player-character-combo.png`。
+
+2026-12-04、Unity 6000.5.6f1でプレイヤー単体30項目、続いて通常敵・強敵・コンボ・回避・虎・15種の敵モデルを含む全体 **483項目通過**。6モーションの実際の骨の動き、攻撃速度の同期、フィニッシュ中の物理位置、回避中断、三人称カメラの壁遮断と近距離表示を確認した。通しログは `.utmp/player-character-full-unity.log`。連続したシーン切替で検証用InputSettingsが破棄されないよう、入力検証の一時設定を保持する処理も追加した。
+
+同日の追加修正：歩行・走行で体が前進してからループ末尾で戻る問題を修正。待機以外のXZ方向の移動をポーズから取り出し、`applyRootMotion=false`で破棄する設定に変更し、ループ姿勢の補正も有効にした。見た目の身長を1.85mから2.15mへ拡大。両シーンの大きさの確認と、実際の腰の位置を歩行・走行それぞれ2周期にわたり測定する確認を追加し、プレイヤー単体 **34項目通過**。歩行のループ境界の変位は約0.4mm、走行は約5.5mm。ログは `.utmp/player-locomotion-unity.log`。
+
+移動方向への振り向き：WASD／左スティックの移動方向へ、プレイヤー本体が毎秒720度を上限に旋回する。移動方向はカメラの水平角から求め、左右・後ろ・斜めにもその方向を向いて歩く。止まると最後の向きを維持する。カメラの水平角を本体の向きから独立させ、キャラが旋回してもカメラと移動方向が一緒に回り続けないようにした。右スティック／マウスはカメラを回し、静止中のキャラの向きを変えない。攻撃は本体の正面と既存の補助照準を使用。入力による左右回避はカメラ基準を維持する。
+
+振り向き対応後、Unity 6000.5.6f1で全体 **509項目通過**。8方向の歩行・直進の維持・静止時の向き・カメラ旋回後のスティック操作・カメラ基準の左右回避を追加確認。既存の空中回避後の移動とゲームパッドの確認も、独立したカメラの向きを基準に検証するよう更新した。ログは `.utmp/player-facing-unity.log`、結果は `.utmp/player-character-validation.txt`。

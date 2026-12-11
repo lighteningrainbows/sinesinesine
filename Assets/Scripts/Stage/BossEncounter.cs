@@ -72,6 +72,13 @@ public class BossEncounter : MonoBehaviour
         onEncounterStarted.Invoke();
     }
 
+    public void RestoreCleared()
+    {
+        if (ActiveBoss != null) ActiveBoss.gameObject.SetActive(false);
+        IsCleared = HasStarted = true;
+        alerted = false;
+    }
+
     private void OnDrawGizmosSelected()
     {
         Gizmos.color = new Color(1f, .35f, .1f);

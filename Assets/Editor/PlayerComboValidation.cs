@@ -23,7 +23,11 @@ public static class PlayerComboValidation
         originalRunInBackground = Application.runInBackground;
         Application.runInBackground = true;
         originalInputSettings = InputSystem.settings;
+        if (originalInputSettings == null) originalInputSettings = ScriptableObject.CreateInstance<InputSettings>();
+        // Scene loading can unload a settings object held only by the input manager.
+        if (!EditorUtility.IsPersistent(originalInputSettings)) originalInputSettings.hideFlags = HideFlags.HideAndDontSave;
         testInputSettings = Object.Instantiate(originalInputSettings);
+        testInputSettings.hideFlags = HideFlags.HideAndDontSave;
         testInputSettings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
         testInputSettings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
         InputSystem.settings = testInputSettings;

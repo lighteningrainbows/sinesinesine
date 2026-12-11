@@ -17,6 +17,13 @@ public class ExperienceComponent : MonoBehaviour
 
     public LevelData LevelData => levelData;
 
+    public void RestoreProgress(int amount)
+    {
+        experience = Mathf.Max(0, amount);
+        level = 1;
+        CheckLevelUp();
+    }
+
     public void AddExperience(int amount)
     {
         if (amount <= 0)
