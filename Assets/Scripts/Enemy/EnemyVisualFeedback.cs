@@ -21,8 +21,6 @@ public class EnemyVisualFeedback : MonoBehaviour
         float windup = combat != null ? combat.AttackProgress : 0f;
         float tilt = controller.IsStaggered ? -14f : 0f;
         modelRoot.localRotation = Quaternion.Euler(-20f * windup, 0f, tilt);
-        float bob = controller.IsFlying && !controller.IsStaggered
-            ? Mathf.Sin(Time.time * 4f) * 0.04f : 0f;
-        modelRoot.localPosition = restPosition + Vector3.up * bob;
+        modelRoot.localPosition = restPosition;
     }
 }

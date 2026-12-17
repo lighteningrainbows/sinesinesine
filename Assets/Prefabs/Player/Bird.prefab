@@ -17,6 +17,7 @@ GameObject:
   - component: {fileID: 6970808268693733603}
   - component: {fileID: 2750140921923242896}
   - component: {fileID: 378767533280174742}
+  - component: {fileID: 6519870707208318848}
   m_Layer: 6
   m_Name: Bird
   m_TagString: Untagged
@@ -175,6 +176,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3506f221ec95e5a4c89943eeb499a15d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CompanionCombat
+  attackAnimations: []
+  hitNormalizedTime: 0.5
 --- !u!114 &2750140921923242896
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -204,3 +207,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::RobotRuntimeStats
   companionController: {fileID: 4462501477561503448}
   experienceComponent: {fileID: 2750140921923242896}
+--- !u!114 &6519870707208318848
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8571342430282263239}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a311378a2ed44a8f931b6cb926654e23, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RobotEquipment

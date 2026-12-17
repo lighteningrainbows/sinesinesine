@@ -10,6 +10,12 @@ public class RobotRuntimeStats : MonoBehaviour, IDamageable
     private int cachedLevel = -1;
     private int maxHP;
     private int attack;
+    private int baseMaxHP, baseAttack;
+    private RobotEquipment equipment;
+    private int cachedEquipmentRevision = int.MinValue;
+    public int BaseMaxHP => baseMaxHP;
+    public int BaseAttack => baseAttack;
+    public float MoveSpeed => RobotData != null ? RobotData.MoveSpeed * (equipment != null ? equipment.Multiplier(EquipmentStat.MoveSpeed) : 1f) : 0f;
 
     public int CurrentHP => currentHP;
     public int MaxHP => maxHP;
@@ -26,7 +32,7 @@ public class RobotRuntimeStats : MonoBehaviour, IDamageable
             if (RobotData == null)
                 return 0.0f;
 
-            return RobotData.AttackRange;
+            return RobotData.AttackRange * (equipment != null ? equipment.Multiplier(EquipmentStat.Size) : 1f);
         }
     }
 
@@ -37,7 +43,7 @@ public class RobotRuntimeStats : MonoBehaviour, IDamageable
             if (RobotData == null)
                 return 0.0f;
 
-            return RobotData.AttackInterval;
+            return RobotData.AttackInterval / (equipment != null ? equipment.Multiplier(EquipmentStat.AttackSpeed) : 1f);
         }
     }
 
@@ -76,11 +82,13 @@ public class RobotRuntimeStats : MonoBehaviour, IDamageable
 
     private void Awake() => EnsureInitialized();
 
+    // 待機中の仲間でも、画面表示や装備確定から呼んだ時点でレベル・装備の変更を能力へ反映する。
     public void EnsureInitialized()
     {
+        if (equipment == null) equipment = GetComponent<RobotEquipment>();
         if (cachedLevel >= 0)
         {
-            if (experienceComponent != null && experienceComponent.Level != cachedLevel) UpdateStats(false);
+            if (experienceComponent != null && experienceComponent.Level != cachedLevel || cachedEquipmentRevision != (equipment != null ? equipment.Revision : -1)) UpdateStats(false);
             return;
         }
         if (companionController == null)
@@ -118,7 +126,7 @@ public class RobotRuntimeStats : MonoBehaviour, IDamageable
         if (experienceComponent == null)
             return;
 
-        if (experienceComponent.Level != cachedLevel)
+        if (experienceComponent.Level != cachedLevel || cachedEquipmentRevision != (equipment != null ? equipment.Revision : -1))
         {
             UpdateStats(false);
         }
@@ -127,6 +135,7 @@ public class RobotRuntimeStats : MonoBehaviour, IDamageable
     private void UpdateStats(bool isFirstSetup)
     {
         int oldMaxHP = maxHP;
+        int previousLevel = cachedLevel;
 
         // ----------------------------------------
         // 基本ステータス
@@ -171,6 +180,14 @@ public class RobotRuntimeStats : MonoBehaviour, IDamageable
             }
         }
 
+        // レベル分を反映した基礎値を残す。装備画面の仮選択はこの値から計算し、補正の二重掛けを防ぐ。
+        baseMaxHP = maxHP; baseAttack = attack;
+        if (equipment != null)
+        {
+            maxHP = equipment.ScaleInteger(EquipmentStat.HP, maxHP);
+            attack = equipment.ScaleInteger(EquipmentStat.Attack, attack);
+        }
+        cachedEquipmentRevision = equipment != null ? equipment.Revision : -1;
         cachedLevel = currentLevel;
 
         // ----------------------------------------
@@ -182,7 +199,8 @@ public class RobotRuntimeStats : MonoBehaviour, IDamageable
             int hpIncrease =
                 maxHP - oldMaxHP;
 
-            if (hpIncrease > 0)
+            // 装備で最大HPが増えただけでは回復しない。既存のレベルアップ時の回復だけを許可する。
+            if (hpIncrease > 0 && currentLevel > previousLevel)
             {
                 currentHP += hpIncrease;
             }

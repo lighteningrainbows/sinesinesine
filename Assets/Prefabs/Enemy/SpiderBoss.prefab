@@ -1758,8 +1758,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyController
   enemyData: {fileID: 11400000, guid: 2b3658577f2ace94c9b77b9f3ce9df09, type: 2}
-  isFlying: 0
-  hoverHeight: 1.5
   targetSearchInterval: 0.2
   returnDistance: 1000
   knockbackDistance: 0.3

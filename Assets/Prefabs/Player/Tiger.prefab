@@ -17,6 +17,7 @@ GameObject:
   - component: {fileID: 2015338385335669930}
   - component: {fileID: 6323348741833110622}
   - component: {fileID: 4571100797671857591}
+  - component: {fileID: 4259340742013164573}
   m_Layer: 6
   m_Name: Tiger
   m_TagString: Untagged
@@ -178,8 +179,24 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TigerAnimation
   animator: {fileID: 4366063806367085416}
   blendDuration: 0.08
-  runningFollowDistance: 6
   roarDuration: 1.65
+  walkReferenceSpeed: 0.32
+  runReferenceSpeed: 2.53
+  referenceVisualScale: 1.8376861
+  maximumWalkPlayback: 2
+  movementThreshold: 0.08
+--- !u!114 &4259340742013164573
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1670334410854450370}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a311378a2ed44a8f931b6cb926654e23, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RobotEquipment
 --- !u!1 &3621883975084741787
 GameObject:
   m_ObjectHideFlags: 0

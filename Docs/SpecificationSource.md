@@ -1,5 +1,9 @@
 # 仕様書の参照先
 
+## 2026-12-16：装備システム
+
+ユーザーの実装指示に基づき、最新添付 `C:/Users/kaiwa/Downloads/ぷろえんあき.xlsx` の「装備」B11、H25:BA31、H36:H41、B46、AD46を実装。SHA-256: `64092A1DC8C8A1A8DB1017467AEEEF29E01C5DA8DCFF8AB9E31A83EAB36109162`。攻撃・防御枠、60種・合計30％の撃破ドロップ、個数管理、6能力の乗算補正、仲間別保存、常設UI、進行セーブへの復元に対応。詳細・相性集約順序の判断・検証結果は [Equipment.md](Equipment.md) を参照。
+
 2026-10-26にユーザーが指定した共有Excelを、今後の仕様確認の参照先とする。
 
 [共有Excelを開く](https://kcgacjp-my.sharepoint.com/:x:/r/personal/st032480_m03_kyoto-kcg_ac_jp/_layouts/15/Doc.aspx?sourcedoc=%7Ba9600eae-e027-4d73-8618-478c3c7ae3d6%7D&action=edit)
@@ -77,3 +81,45 @@
 - 作成処理はEditor専用。通常の **Apply Supplied UI To Game** は、既存のシーン配置・Inspector参照を保持する。
 - UI **44項目通過**。既存40項目に加え、配置済みプール、戦闘・メニューでUI部品が同じままであること、起動前に変えた位置・サイズ・色・名前の保持、Awake／Startで部品を増減させないことを確認。ログ `.utmp/ui-authored-validation-unity.log`。
 - Editor専用の作成処理を除いたWindows実行用スクリプトもコンパイル成功。確認用メソッド `GameUIValidation.CompilePlayerBatch`、ログ `.utmp/ui-player-compilation-unity.log`。実行ファイル全体のビルドではなく、Player側スクリプトのコンパイル確認。
+
+### 同日追記：提供画像によるBGM・SE音量ゲージ
+
+ユーザーから追加提供された `C:/Users/kaiwa/Downloads/drive-download-20261211T071828Z-1-001.zip` の `Gauge1.png`（水色・充填）と `Gauge2.png`（空）を使用。ZIPのSHA-256は `884E60E3F7AA789108518C1CB6DF8E35FC535794E9C7A59A7D6755678B252EA1`。画像は変更せず `Assets/UI/Provided/オプションUI/オプション` に取り込んだ。
+
+- 仕様書のオプション画面画像に合わせ、BGM・SEそれぞれ9目盛りを配置。従来の％テキストを画像ゲージに置き換えた。
+- 左右キー・ゲームパッド・画面の矢印で1目盛りずつ調整し、音量0～最大に制限する。BGMとSEの音量は独立して実際の再生へ反映し、既存の設定保存を維持する。
+- Boot・探索シーンの `GameUI/PauseMenu/OptionsPage/VolumeMeter0`／`VolumeMeter1` に全セルを事前配置。画像参照・サイズ・位置はInspectorで編集でき、再生時のUI生成は行わない。
+- UnityでUI **51項目通過**。提供画像の割り当て、9目盛り、％表示の撤去、キーボード操作、矢印のホバーと左右クリック、BGM／SEの独立、最小・最大値を確認。既存のUI44項目も含む。ログ `.utmp/ui-volume-images-validation-unity.log`、結果 `.utmp/ui-validation.txt`、確認画像 `.utmp/ui-menu-options.png`。
+
+## 2026-12-16：プレイヤーと全属性の敵に重力を適用
+
+会話での「プレイヤーが浮いている」「飛行属性を含む敵全員に重力をつける」という直接指示を反映。以前の飛翔・水棲の浮遊設定より、この指示を優先する。
+
+- プレイヤーと敵の通常時の重力を有効にし、縦方向の位置固定を解除する。敵の高度維持処理と旧仮モデルの浮遊演出を撤去。飛翔・水棲も、待機・追跡・攻撃・帰還中は物理的に落下し、被弾から復帰しても浮上しない。
+- 通常敵15種類とSpiderBossのプレハブ、Boot・探索シーンに保存する。ジャンプ・回避・空中コンボ・ノックバック中の時間制御は既存動作を使い、終了後は重力で落ちる。
+- プレイヤーは重力自体が有効だったが、実際のメッシュの足元が当たり判定より約0.20m上にあった。Idleの実形状に合わせて `PlayerVisual` の高さを補正し、両シーンで見た目の足元も地面に合わせた。
+- 設定: **Tools > Physics > Apply Character Gravity And Ground Player Model**。既存のシーン・モデル・UIを再構築せず、対象の物理設定と足元だけを更新する。モデル再設定のメニューからも足元補正を適用する。
+- 検証: **Tools > Physics > Validate Character Gravity And Combat** (`EnemyAlphaValidation.RunGravityBatch`)。Unity 6000.5.6f1で **603項目通過**。全15種類と強敵の落下・着地・足場消失時の再落下、両シーンのプレイヤーの足元とジャンプ、被弾復帰後の重力、既存の戦闘・コンボ・回避・虎・敵／プレイヤーのアニメーションを確認。ログ `.utmp/character-gravity-validation-unity.log`、今回の結果の保存コピー `.utmp/character-gravity-validation.txt`（検証の通常出力は `.utmp/player-character-validation.txt`）、画像 `.utmp/player-character.png`。実メッシュの追加確認結果は `.utmp/character-gravity-inspection.txt`。
+
+## 2026-12-16：HP・経験値バーの位置修正
+
+ユーザー指定の対象はHP・経験値バー。提供画像の枠内スロットと塗り画像の座標・幅・高さが合っていなかったため、プレイヤー・仲間・敵のHP、ステータス・リザルトの経験値バーを修正した。出撃中・戦闘不能・選択中の枠画像は元PNGの寸法と余白が異なるため、それぞれの内側領域を個別に設定する。音量ゲージは今回の変更対象に含めていない。
+
+- `GameUIBarAlignment` を既存の塗りImageへ追加し、枠Imageの子に配置。枠内の相対座標で位置と大きさを指定し、枠の移動・拡縮へ追従させる。通常時は値だけを更新し、枠画像が変わったときに配置を切り替える。
+- Boot・ExplorationAreaそれぞれ82本を配置済み。実行時のUI生成は行わず、元のUIオブジェクトと参照を保持する。各塗りImageのInspectorの `GameUIBarAlignment > Layouts > Bounds` で調整可能。Boundsは左上原点の0～1の相対座標。
+- 明示的な再配置は **Tools > UI > Align HP And Experience Bars**。通常のUI設定メニューからは、すでに調整したBoundsを保持する。
+- 両シーンで各98通りの枠画像・拡縮・ゲージ値保持を確認。UI動作検証54項目通過。空・半分・満タンのステータス・戦闘・リザルト画像も確認。
+- ログ `.utmp/gauge-layout-setup-unity.log`、`.utmp/gauge-ui-validation-unity.log`、結果 `.utmp/gauge-ui-validation.txt`、確認画像 `.utmp/ui-gauge-*.png`。元シーンは `.utmp/gauge-before` に保存。
+- Editor専用処理を除いた実行用スクリプトもコンパイル成功。ログ `.utmp/gauge-player-compilation-unity.log`。
+
+## 2026-12-16：トラの足滑りを軽減
+
+ユーザーが指摘した対象は「停止後に体が流れる」現象ではなく、足が地面を滑って見える現象。元の歩行クリップは接地中の足の後退速度が約0.29～0.34m/秒なのに、通常追従の実移動4m/秒でも1倍速で再生していた。走行クリップの代表速度は約2.53m/秒だった。
+
+- `TigerAnimation` を修正し、距離やプレイヤーの走行ボタンではなくトラ自身の実水平速度で歩行／走行を選択する。通常の4m/秒はRun、敵追跡はRun_Forwardを使い、十分低速な移動ではWalkを使う。移動速度そのものは変更していない。
+- 歩行0.32、走行2.53m/秒を基準に、実速度÷モーションの基準速度で再生速度を求める。装備で大きくなった分の歩幅も反映する。速度装備による再生速度が旧上限2倍で頭打ちにならないようにした。
+- 歩行／走行の切り替えでは周期の進行率を引き継ぐ。境界での切り替え連発と、接触による微小な速度で待機から歩行へ切り替わる現象を抑える。Root Motionは引き続き無効。攻撃・咆哮の再生速度は歩幅補正から分離する。
+- Tigerプレハブへ設定を保存。Boot・探索シーンは同プレハブから継承し、既存の編成やシーン配置を維持する。Inspectorの `TigerAnimation` の「足運びと移動速度の対応」で調整できる。設定メニューは **Tools > Companions > Calibrate Tiger Locomotion**。従来のモデル・編成の再作成を伴うメニューを使わず、この設定だけを更新する。
+- **Tools > Companions > Validate Tiger Locomotion** で21項目通過。接地付近で後退している足の世界座標を測定し、旧動作を再現した際の平均残留速度3.476m/秒に対し、修正後は0.533m/秒へ減少。足を完全に固定するIKではなく、歩幅と速度を合わせる修正であり、元モーション内の足速度の変動は残る。
+- 通常／低速追従、移動速度・大きさの両枠装備、停止、微小速度、追跡への周期引き継ぎ、前進走行の位置戻り防止、一時停止、実攻撃の命中、交代時のポーズ停止と攻撃キャンセルを確認。結果 `.utmp/tiger-locomotion-validation.txt`、ログ `.utmp/tiger-locomotion-validation-unity.log`、元クリップの測定結果 `.utmp/tiger-stride-probe.txt`。
+- 実行用スクリプトのコンパイルも成功。ログ `.utmp/tiger-locomotion-player-compilation-unity.log`。

@@ -10,8 +10,6 @@ public class EnemyController : MonoBehaviour
     }
 
     [SerializeField] private EnemyData enemyData;
-    [SerializeField] private bool isFlying;
-    [SerializeField] private float hoverHeight = 1.5f;
     [SerializeField] private float targetSearchInterval = 0.2f;
     [SerializeField] private float returnDistance = 8f;
 
@@ -32,7 +30,6 @@ public class EnemyController : MonoBehaviour
     private Transform currentTarget;
     private Vector3 waitingPosition;
     private Vector3 knockbackDirection;
-    private float hoverY;
     private float targetSearchTimer;
     private float reactionTimer;
     private bool hasDetectedPlayer;
@@ -44,7 +41,6 @@ public class EnemyController : MonoBehaviour
     public EnemyState CurrentState => currentState;
     public Transform CurrentTarget => currentTarget;
     public Vector3 WaitingPosition => waitingPosition;
-    public bool IsFlying => isFlying;
     public bool IsStaggered => currentState >= EnemyState.Knockback &&
                                currentState <= EnemyState.Recovering;
     public bool CanAct => !IsStaggered && currentState != EnemyState.Defeated &&
@@ -70,13 +66,14 @@ public class EnemyController : MonoBehaviour
     private void OnEnable()
     {
         waitingPosition = transform.position;
-        hoverY = waitingPosition.y + hoverHeight;
         currentState = EnemyState.Waiting;
         currentTarget = null;
         hasDetectedPlayer = false;
         targetSearchTimer = 0f;
         isEndingBossKnockback = false;
-        rb.useGravity = !isFlying;
+        rb.isKinematic = false;
+        rb.constraints &= ~RigidbodyConstraints.FreezePositionY;
+        rb.useGravity = true;
         rb.linearVelocity = Vector3.zero;
     }
 
@@ -90,7 +87,6 @@ public class EnemyController : MonoBehaviour
             return;
         }
         if (!CanAct) return;
-        if (isFlying) MaintainHover();
 
         // Finish returning before acquiring another target, avoiding leash oscillation.
         if (!hasDetectedPlayer || currentState == EnemyState.Returning ||
@@ -280,7 +276,7 @@ public class EnemyController : MonoBehaviour
 
     private void FinishHitReaction()
     {
-        rb.useGravity = !isFlying;
+        rb.useGravity = true;
         currentState = EnemyState.Waiting;
         targetSearchTimer = 0f;
         isEndingBossKnockback = false;
@@ -333,14 +329,6 @@ public class EnemyController : MonoBehaviour
     {
         Vector3 velocity = rb.linearVelocity;
         velocity.x = velocity.z = 0f;
-        rb.linearVelocity = velocity;
-    }
-
-    private void MaintainHover()
-    {
-        Vector3 velocity = rb.linearVelocity;
-        velocity.y = Mathf.Clamp((hoverY - rb.position.y) * 2f,
-            -enemyData.MoveSpeed, enemyData.MoveSpeed);
         rb.linearVelocity = velocity;
     }
 

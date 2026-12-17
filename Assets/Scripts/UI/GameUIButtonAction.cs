@@ -17,8 +17,8 @@ public class GameUIButtonAction : MonoBehaviour
             case ActionKind.Tab: controller.SelectTabAction(index, true); break;
             case ActionKind.Character: controller.SelectCharacterAction(index, true); break;
             case ActionKind.Option: controller.SelectOptionAction(index, true); break;
-            case ActionKind.VolumeDown: controller.AdjustVolume(index, -.05f); break;
-            case ActionKind.VolumeUp: controller.AdjustVolume(index, .05f); break;
+            case ActionKind.VolumeDown: controller.StepVolume(index, -1); break;
+            case ActionKind.VolumeUp: controller.StepVolume(index, 1); break;
             case ActionKind.Retry: controller.Retry(); break;
             case ActionKind.Title: controller.ReturnToTitle(); break;
         }
@@ -30,6 +30,8 @@ public class GameUIButtonAction : MonoBehaviour
             case ActionKind.Tab: controller.SelectTabAction(index, false); break;
             case ActionKind.Character: controller.SelectCharacterAction(index, false); break;
             case ActionKind.Option: controller.SelectOptionAction(index, false); break;
+            case ActionKind.VolumeDown:
+            case ActionKind.VolumeUp: controller.SelectOptionAction(index, false); break;
             case ActionKind.TitleAction: title.Select(index); break;
         }
     }

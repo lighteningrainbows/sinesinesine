@@ -94,6 +94,8 @@ public static class GameUIValidation
     }
     private static void Log(string message, string trace, LogType type)
     {
+        // Unity 6000.5 startup indexing can fail in a copied batch project.
+        if (message.StartsWith("ArgumentOutOfRangeException") && trace.Contains("UnityEditor.Search.SearchDatabase")) return;
         if (type == LogType.Error && message.EndsWith(" is not valid") && trace.Contains("Utage.ExtensionPackageAutoImporter")) return;
         if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) Finish(new Exception(message + "\n" + trace));
     }
@@ -124,6 +126,16 @@ public static class GameUIValidation
         yield return .5f;
         ClearWorld();
         var ui = GameUIController.Instance;
+        // Batch-mode GameView is 640x480 even with -screen-width/-screen-height.
+        // Fit the 1920-wide authored canvas for physical pointer tests; this is
+        // a runtime-only test setting and does not change the saved scene layout.
+        if (Application.isBatchMode && Screen.width < 960)
+        {
+            var inputScaler = ui.GetComponent<CanvasScaler>();
+            inputScaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            inputScaler.matchWidthOrHeight = 0;
+            Canvas.ForceUpdateCanvases();
+        }
         var player = ui.Player;
         var body = player.GetComponent<Rigidbody>();
         body.position = new Vector3(70, 1.02f, 0); body.linearVelocity = Vector3.zero;
@@ -159,6 +171,7 @@ public static class GameUIValidation
             "Menu input cannot move, attack, switch companions, or run physics");
         ui.SelectTab(0);
         Capture(".utmp/ui-menu-status.png"); yield return .15f;
+        CaptureGaugeSamples(ui, "status");
         // Real mouse hover switches tabs without clicking.
         var tab = ui.transform.Find("PauseMenu/TabPurpose").GetComponent<RectTransform>();
         Vector2 pointer = RectTransformUtility.WorldToScreenPoint(null, tab.TransformPoint(tab.rect.center));
@@ -178,6 +191,38 @@ public static class GameUIValidation
         KeyState(new KeyboardState(Key.Enter)); yield return .06f; KeyState(new KeyboardState()); yield return .04f;
         KeyState(new KeyboardState(Key.RightArrow)); yield return .06f; KeyState(new KeyboardState()); yield return .06f;
         Check(GameUIAudio.Music > .25f && GameUIAudio.Effects == .75f, "Keyboard adjusts the selected music volume while paused");
+        var meters = ui.GetComponentsInChildren<GameUIVolumeMeter>(true).OrderBy(m => m.name).ToArray();
+        Check(meters.Length == 2 && meters.All(m => m.SegmentCount == 9 && m.GetComponentsInChildren<Image>(true).Length == 9 &&
+            m.GetComponentsInChildren<Image>(true).All(image => image.sprite != null && (image.sprite.name == "Gauge1" || image.sprite.name == "Gauge2"))),
+            "BGM and SE each use nine pre-authored cells with the two supplied gauge images");
+        Check(ui.transform.Find("PauseMenu/OptionsPage/Volume0") == null && ui.transform.Find("PauseMenu/OptionsPage/Volume1") == null,
+            "The percentage labels are replaced by the supplied image meters");
+        Check(meters[0].FilledSegments == 3 && meters[1].FilledSegments == 7,
+            "Keyboard right advances the BGM meter by exactly one cell without changing SE");
+        var up = ui.transform.Find("PauseMenu/OptionsPage/VolumeUp1").GetComponent<RectTransform>();
+        pointer = RectTransformUtility.WorldToScreenPoint(null, up.TransformPoint(up.rect.center));
+        InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer }); yield return .12f;
+        Capture(".utmp/ui-volume-hover.png");
+        var volumeHits = new List<RaycastResult>();
+        EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = pointer }, volumeHits);
+        Check(ui.SelectedDetail == 1 && ui.transform.Find("PauseMenu/OptionsPage/OptionSE").GetComponent<Image>().sprite.name == "SE2",
+            $"Hovering an SE arrow highlights the SE row (detail={ui.SelectedDetail}, pointer={pointer}, screen={Screen.width}x{Screen.height}, hits={string.Join(",", volumeHits.Select(h => h.gameObject.name))})");
+        float musicUnchanged = GameUIAudio.Music;
+        InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer }.WithButton(MouseButton.Left)); yield return .06f;
+        InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer }); yield return .08f;
+        Check(meters[1].FilledSegments == 8 && Mathf.Approximately(GameUIAudio.Effects, 8f / 9) && GameUIAudio.Music == musicUnchanged,
+            "Clicking SE right advances one cell and changes only the effects channel");
+        var down = ui.transform.Find("PauseMenu/OptionsPage/VolumeDown1").GetComponent<RectTransform>();
+        pointer = RectTransformUtility.WorldToScreenPoint(null, down.TransformPoint(down.rect.center));
+        InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer }); yield return .06f;
+        InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer }.WithButton(MouseButton.Left)); yield return .06f;
+        InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer }); yield return .08f;
+        Check(meters[1].FilledSegments == 7 && Mathf.Approximately(GameUIAudio.Effects, 7f / 9), "Clicking SE left removes exactly one filled image cell");
+        audio.SetVolume(false, 0); ui.StepVolume(1, -1); yield return .06f;
+        bool emptyAtZero = GameUIAudio.Effects == 0 && meters[1].FilledSegments == 0;
+        audio.SetVolume(false, 1); ui.StepVolume(1, 1); yield return .06f;
+        Check(emptyAtZero && GameUIAudio.Effects == 1 && meters[1].FilledSegments == 9, "Image meters stop correctly at mute and maximum volume");
+        audio.SetVolume(false, .75f); yield return .06f;
         Capture(".utmp/ui-menu-options.png"); yield return .15f;
         // Back once returns to the left tabs; back again closes the menu.
         InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.East)); yield return .06f;
@@ -226,6 +271,7 @@ public static class GameUIValidation
         Check(ui.transform.Find("ExplorationHUD/NextObjectiveFrame").GetComponent<Image>().sprite.name == "Elimination",
             "Battle temporarily replaces the exploration objective");
         Check(ui.GetComponentsInChildren<RectTransform>().Any(r => r.name.StartsWith("EnemyHP_")), "Enemy HP and attribute UI appears above the live enemy");
+        CaptureGaugeSamples(ui, "battle");
         var randomBeforePopup = UnityEngine.Random.state;
         BattleSystem.Instance.Attack(enemy, player.gameObject, 1, null);
         Check(UnityEngine.Random.state.Equals(randomBeforePopup), "Damage graphics do not change the gameplay random stream");
@@ -233,7 +279,8 @@ public static class GameUIValidation
         Check(ui.GetComponent<GameUIWorldMarkers>().DamagePopupCount > 0, "Real attacks create damage popups");
         Check(GameUIWorldMarkers.DamageColor(true, TypeRelation.Advantage) == (Color)new Color32(108, 0, 0, 255) &&
             GameUIWorldMarkers.DamageColor(false, TypeRelation.Advantage) == (Color)new Color32(219, 214, 0, 255) &&
-            GameUIWorldMarkers.DamageColor(false, TypeRelation.Disadvantage) == (Color)new Color32(0, 176, 240, 255) &&
+            GameUIWorldMarkers.DamageColor(false, TypeRelation.Unfavourable) == (Color)new Color32(0, 176, 240, 255) &&
+            GameUIWorldMarkers.DamageColor(false, TypeRelation.Disadvantage) == (Color)new Color32(166, 166, 166, 255) &&
             GameUIWorldMarkers.DamageColor(false, TypeRelation.Normal) == (Color)new Color32(166, 166, 166, 255), "Damage popup colors match all four specified cases");
         // Exercise the existing lock-on input, then inspect the supplied centre cursor.
         KeyState(new KeyboardState(Key.RightArrow)); yield return .1f; KeyState(new KeyboardState());
@@ -254,6 +301,7 @@ public static class GameUIValidation
             "Result reports exactly the EXP awarded by this battle");
         Check(ui.transform.Find("ExplorationHUD/NextObjective").GetComponent<TMP_Text>().text == ui.ObjectiveTitle, "Original exploration objective returns after battle");
         Capture(".utmp/ui-result.png"); yield return .15f;
+        CaptureGaugeSamples(ui, "result");
         yield return new Until(() => !ui.ResultVisible);
         Check(Time.unscaledTime - resultStarted >= 6.8f, "Result automatically disappears after seven seconds");
         Check(authoredViews.SequenceEqual(ViewObjects(ui)), "Menu, damage displays and battle results reuse the original UI objects");
@@ -327,6 +375,32 @@ public static class GameUIValidation
     private static void KeyState(KeyboardState state) => InputSystem.QueueStateEvent(keyboard, state);
     private static RectTransform[] ViewObjects(GameUIController ui) => ui.GetComponentsInChildren<RectTransform>(true)
         .Where(r => r.GetComponent<TMP_SubMeshUI>() == null).ToArray();
+    private static void CaptureGaugeSamples(GameUIController ui, string screen)
+    {
+        var bars = ui.GetComponentsInChildren<GameUIBarAlignment>(true);
+        Check(bars.Length >= 80 && bars.All(b => b.Fill.transform.parent == b.Frame.transform),
+            "HP and EXP fills remain attached to their own frame: " + screen);
+        var amounts = bars.Select(b => b.Fill.fillAmount).ToArray();
+        var sprites = bars.Select(b => b.Frame.sprite).ToArray();
+        try
+        {
+            foreach (float fraction in new[] { 0f, .5f, 1f })
+            {
+                foreach (var bar in bars)
+                {
+                    // Also exercise the different padding in selected/deployed artwork.
+                    bar.Frame.sprite = fraction == 1f && bar.Layouts.Length > 1 ? bar.Layouts[1].frameSprite : bar.Layouts[0].frameSprite;
+                    bar.Refresh(); bar.Fill.fillAmount = fraction;
+                }
+                Capture($".utmp/ui-gauge-{screen}-{Mathf.RoundToInt(fraction * 100)}.png");
+            }
+        }
+        finally
+        {
+            for (int i = 0; i < bars.Length; i++)
+            { bars[i].Frame.sprite = sprites[i]; bars[i].Refresh(); bars[i].Fill.fillAmount = amounts[i]; }
+        }
+    }
     private static void Capture(string path)
     {
         var owner = GameUIController.Instance != null ? GameUIController.Instance.GetComponent<Canvas>() : Object.FindFirstObjectByType<GameUITitle>().GetComponent<Canvas>();

@@ -50,6 +50,10 @@ public class PlayerController : MonoBehaviour
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
+        // All characters fall normally outside their temporary combat motions.
+        rb.isKinematic = false;
+        rb.useGravity = true;
+        rb.constraints &= ~RigidbodyConstraints.FreezePositionY;
         health = GetComponent<PlayerHealth>();
         combat = GetComponent<PlayerCombat>();
         dodge = GetComponent<PlayerDodge>();

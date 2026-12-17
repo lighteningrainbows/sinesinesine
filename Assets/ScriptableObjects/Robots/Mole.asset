@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: Mole
   m_EditorClassIdentifier: Assembly-CSharp::RobotData
   robotName: Mole
-  type1: {fileID: 11400000, guid: 8454f7fd432ac10419e53a1d82f1723b, type: 2}
-  type2: {fileID: 11400000, guid: fcd5f1efe05f37148a40c5bd8d0c96b4, type: 2}
+  type1: {fileID: 11400000, guid: 7a76f61951496324d911688b7d53ac43, type: 2}
+  type2: {fileID: 0}
   maxHP: 200
   attack: 15
   moveSpeed: 4

@@ -57,7 +57,12 @@ public class GameUIController : MonoBehaviour
     [SerializeField] private List<Button> tabs = new List<Button>(), options = new List<Button>();
     private readonly HashSet<EnemyHealth> participants = new HashSet<EnemyHealth>();
     private readonly List<Reward> rewards = new List<Reward>();
-    [SerializeField] private List<TMP_Text> volumeLabels = new List<TMP_Text>();
+    [SerializeField, HideInInspector] private List<TMP_Text> volumeLabels = new List<TMP_Text>();
+    [SerializeField] private List<GameUIVolumeMeter> volumeMeters = new List<GameUIVolumeMeter>();
+    [SerializeField] private GameUIEquipmentPanel equipmentPanel;
+    [SerializeField] private TMP_Text equipmentResult;
+    private int equipmentBattleStart;
+    public GameUIEquipmentPanel EquipmentPanel => equipmentPanel;
     [Serializable]
     private class Row { public GameObject actor; public RectTransform root; public Image frame, fill, portrait, badge; public TMP_Text number, name, level, gain; public GameObject portraitBacking, faceLabelCover; }
     private class Reward { public GameObject actor; public int before, level; }
@@ -154,7 +159,6 @@ public class GameUIController : MonoBehaviour
             options.Add(b);
             if (i < 2)
             {
-                volumeLabels.Add(Label(optionsRoot, "Volume" + i, "100%", 650, i * 140 + 20, 170, 45, 30));
                 Button(optionsRoot, "VolumeDown" + i, null, 465, i * 140, 90, 86, () => AdjustVolume(index, -.05f)).image.color = Color.clear;
                 Button(optionsRoot, "VolumeUp" + i, null, 905, i * 140, 105, 86, () => AdjustVolume(index, .05f)).image.color = Color.clear;
             }
@@ -205,6 +209,7 @@ public class GameUIController : MonoBehaviour
         }
         GameUIButtonAction.Bake(retry, this, null, GameUIButtonAction.ActionKind.Retry);
         GameUIButtonAction.Bake(title, this, null, GameUIButtonAction.ActionKind.Title);
+        BakeVolumeMeters();
         markers.BakeLayout(theme, player, GetComponent<Canvas>());
         statusRoot.gameObject.SetActive(true);
         purposeRoot.gameObject.SetActive(false);
@@ -218,6 +223,39 @@ public class GameUIController : MonoBehaviour
     {
         Image(parent, "PortraitBacking", null, x - 2, y - 2, size + 4, size + 4, Dark);
         Image(parent, "Portrait", theme.Portrait(actor), x, y, size, size).preserveAspect = true;
+    }
+    public void BakeVolumeMeters()
+    {
+        if (Application.isPlaying) throw new InvalidOperationException("Author volume images outside Play Mode.");
+        foreach (var label in volumeLabels) if (label != null) DestroyImmediate(label.gameObject);
+        volumeLabels.Clear();
+        const string folder = "Assets/UI/Provided/オプションUI/オプション/";
+        var filled = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(folder + "Gauge1.png");
+        var empty = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(folder + "Gauge2.png");
+        if (filled == null || empty == null) throw new InvalidOperationException("Import both supplied gauge images as sprites first.");
+        var authored = new List<GameUIVolumeMeter>();
+        for (int i = 0; i < 2; i++)
+        {
+            var meter = i < volumeMeters.Count ? volumeMeters[i] : null;
+            if (meter == null)
+            {
+                var root = Rect(optionsRoot, "VolumeMeter" + i, 605, i * 140 + 25, 284, 34);
+                meter = root.gameObject.AddComponent<GameUIVolumeMeter>();
+                var cells = new Image[9];
+                for (int cell = 0; cell < cells.Length; cell++)
+                    cells[cell] = Image(root, "Cell" + cell, filled, cell * 30, 0, 44, 34);
+                meter.Configure(filled, empty, cells);
+            }
+            authored.Add(meter);
+            foreach (string prefix in new[] { "VolumeDown", "VolumeUp" })
+            {
+                var hitArea = optionsRoot.Find(prefix + i).GetComponent<Image>();
+                hitArea.raycastTarget = true;
+                hitArea.canvasRenderer.cullTransparentMesh = false;
+            }
+        }
+        volumeMeters = authored;
+        UnityEditor.EditorUtility.SetDirty(this);
     }
     private Row MakeRow(Transform parent, string key, float y, float w, float h, GameObject actor, bool result = false)
     {
@@ -421,6 +459,8 @@ public class GameUIController : MonoBehaviour
             rewards.Add(new Reward { actor = actor, before = xp != null ? xp.Experience : 0, level = xp != null ? xp.Level : 1 });
         }
         InBattle = true;
+        // 戦闘開始時の入手番号を覚え、この戦闘中に手に入れた装備だけを結果へ出す。
+        equipmentBattleStart = EquipmentSystem.Instance != null ? EquipmentSystem.Instance.DropSerial : 0;
         resultRoot.gameObject.SetActive(false);
         GameManager.Instance?.ChangeState(GameState.Battle);
     }
@@ -465,6 +505,16 @@ public class GameUIController : MonoBehaviour
         resultUntil = Time.time + 7f;
         resultStarted = Time.time;
         resultRoot.gameObject.SetActive(true);
+        if (equipmentResult != null)
+        {
+            var system = EquipmentSystem.Instance;
+            // 同じ装備は件数をまとめ、表示しきれない分も所持品にはすべて残す。
+            var acquired = system != null ? system.DropsAfter(equipmentBattleStart).ToArray() : Array.Empty<EquipmentSystem.Drop>();
+            var groups = acquired.GroupBy(d => d.item.Id).ToArray();
+            equipmentResult.text = groups.Length == 0 ? "装備：なし" : string.Join("\n", groups.Take(3)
+                .Select(g => g.First().item.DisplayName(system.LootTable) + (g.Count() > 1 ? " ×" + g.Count() : ""))) +
+                (groups.Length > 3 ? $"\nほか {groups.Skip(3).Sum(g => g.Count())}個（所持品で確認）" : "");
+        }
         var actors = Actors().ToArray();
         for (int i = 0; i < actors.Length && i < resultRows.Count; i++)
         {
@@ -577,6 +627,7 @@ public class GameUIController : MonoBehaviour
             row.level.text = "Lv." + (xp != null ? xp.Level : 1);
             UpdateExperience(row, xp);
         }
+        bool editingEquipment = false;
         statusDetail.gameObject.SetActive(showCharacter);
         if (showCharacter && detail < actors.Length)
         {
@@ -587,9 +638,19 @@ public class GameUIController : MonoBehaviour
             int attack = robot != null ? robot.Attack : player.PlayerData.Attack;
             string type = ally != null ? ally.RobotData.Type1.TypeName : "主人公";
             statusDetail.text = $"{NameOf(actor)}\n\nHP   {hp.CurrentHP} / {hp.MaxHP}\n\n攻撃力   {attack}\n\nタイプ   {type}\n\n装備   なし";
+            var equipment = actor.GetComponent<RobotEquipment>();
+            if (tab == 0 && equipment != null && equipmentPanel != null)
+            {
+                editingEquipment = true;
+                statusDetail.gameObject.SetActive(false);
+                // 仲間の詳細は装備画面へ切り替える。プレイヤーは従来のステータス詳細を使う。
+                equipmentPanel.Show(equipment);
+                hint.text = "装備は探索中に変更できます     左右：攻撃／防御枠   F / Y：装備を確定   Esc / B：戻る";
+            }
         }
-        volumeLabels[0].text = Mathf.RoundToInt(GameUIAudio.Music * 100) + "%";
-        volumeLabels[1].text = Mathf.RoundToInt(GameUIAudio.Effects * 100) + "%";
+        if (!editingEquipment && equipmentPanel != null) equipmentPanel.gameObject.SetActive(false);
+        volumeMeters[0].SetValue(GameUIAudio.Music);
+        volumeMeters[1].SetValue(GameUIAudio.Effects);
     }
     private void Confirm()
     {
@@ -613,6 +674,12 @@ public class GameUIController : MonoBehaviour
         detail = index; detailsFocus = true;
         if (confirm) Confirm(); else Highlight();
     }
+    public void CloseCharacterDetails()
+    {
+        showCharacter = false;
+        if (equipmentPanel != null) equipmentPanel.gameObject.SetActive(false);
+        Highlight();
+    }
     public void SelectOptionAction(int index, bool confirm)
     {
         detail = index; detailsFocus = true;
@@ -635,6 +702,15 @@ public class GameUIController : MonoBehaviour
         audioSettings.SetVolume(index == 0, (index == 0 ? GameUIAudio.Music : GameUIAudio.Effects) + delta);
         Highlight();
     }
+    public void StepVolume(int index, int direction)
+    {
+        int steps = volumeMeters[index].SegmentCount;
+        float current = index == 0 ? GameUIAudio.Music : GameUIAudio.Effects;
+        int selected = Mathf.Clamp(Mathf.RoundToInt(current * steps) + direction, 0, steps);
+        detail = index; detailsFocus = true;
+        audioSettings.SetVolume(index == 0, (float)selected / steps);
+        Highlight();
+    }
     private void HandleInput()
     {
         var k = Keyboard.current; var g = Gamepad.current;
@@ -654,6 +730,11 @@ public class GameUIController : MonoBehaviour
             return;
         }
         if (!MenuOpen) return;
+        if (equipmentPanel != null && equipmentPanel.gameObject.activeInHierarchy)
+        {
+            equipmentPanel.HandleInput();
+            return;
+        }
         if (g != null && g.buttonEast.wasPressedThisFrame)
         {
             if (showCharacter) showCharacter = false;
@@ -679,7 +760,7 @@ public class GameUIController : MonoBehaviour
             if (detailsFocus) detail = (detail + step + (tab == 0 ? owned.Count + 1 : 4)) % (tab == 0 ? owned.Count + 1 : 4);
             else SelectTab((tab + step + 4) % 4);
         }
-        else if (Mathf.Abs(direction.x) > .5f && detailsFocus && tab == 3 && detail < 2) AdjustVolume(detail, Mathf.Sign(direction.x) * .05f);
+        else if (Mathf.Abs(direction.x) > .5f && detailsFocus && tab == 3 && detail < 2) StepVolume(detail, direction.x > 0 ? 1 : -1);
         Highlight();
     }
     private void OpenGameOver()

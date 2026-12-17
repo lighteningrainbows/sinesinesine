@@ -94,7 +94,6 @@ public static class BossEncounterSetup
             Assign(root.GetComponent<EnemyHealth>(), "enemyData", data);
             Assign(root.GetComponent<EnemyCombat>(), "enemyData", data);
             var controller = new SerializedObject(root.GetComponent<EnemyController>());
-            controller.FindProperty("isFlying").boolValue = false;
             controller.FindProperty("returnDistance").floatValue = 1000;
             controller.ApplyModifiedPropertiesWithoutUndo();
             Transform old = root.transform.Find("AlphaVisual");

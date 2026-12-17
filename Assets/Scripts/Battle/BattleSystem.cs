@@ -124,12 +124,12 @@ public class BattleSystem : MonoBehaviour
         // 属性相性
         // =====================================================
 
-        TypeRelation relation =
-            CalculateRelation(
-                attackType,
-                targetType1,
-                targetType2
-            );
+        // 攻撃サブは攻撃した仲間、防御サブは命中した仲間から取得し、役割の違う枠を混ぜない。
+        var attackEquipment = attacker.GetComponentInParent<RobotEquipment>();
+        var defenseEquipment = actualTarget.GetComponent<RobotEquipment>();
+        if (defenseEquipment != null) targetType2 = defenseEquipment.DefenseSubType;
+        TypeRelation relation = EquipmentAffinity.Resolve(TypeChart.Instance, attackType,
+            attackEquipment != null ? attackEquipment.AttackSubType : null, targetType1, targetType2);
 
         // =====================================================
         // 攻撃側が味方か敵か
@@ -158,7 +158,7 @@ public class BattleSystem : MonoBehaviour
             $"Damage = {finalDamage}"
         );
 
-        if (finalDamage > 0) DamageApplying?.Invoke(attacker, actualTarget, Mathf.Min(finalDamage, damageable.CurrentHP), relation);
+        DamageApplying?.Invoke(attacker, actualTarget, Mathf.Min(finalDamage, damageable.CurrentHP), relation);
         if (enemyHealth != null)
             enemyHealth.TakeDamage(finalDamage, attacker.transform.position, knockback);
         else

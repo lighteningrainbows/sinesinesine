@@ -36,6 +36,9 @@ public class CompanionController : MonoBehaviour
     [SerializeField] private float warpDistance = 15.0f;
 
     private Rigidbody rb;
+    private RobotRuntimeStats runtimeStats;
+    private float RuntimeMoveSpeed => runtimeStats != null ? runtimeStats.MoveSpeed : robotData != null ? robotData.MoveSpeed : 0f;
+    private float RuntimeAttackRange => runtimeStats != null ? runtimeStats.AttackRange : robotData != null ? robotData.AttackRange : 0f;
 
     private CompanionState currentState;
     private Transform currentTarget;
@@ -62,6 +65,7 @@ public class CompanionController : MonoBehaviour
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
+        runtimeStats = GetComponent<RobotRuntimeStats>();
 
         originalUseGravity = rb.useGravity;
 
@@ -446,7 +450,7 @@ public class CompanionController : MonoBehaviour
             );
 
         if (distance <=
-            robotData.AttackRange)
+            RuntimeAttackRange)
         {
             currentState =
                 CompanionState.Attacking;
@@ -496,7 +500,7 @@ public class CompanionController : MonoBehaviour
             );
 
         if (distance >
-            robotData.AttackRange)
+            RuntimeAttackRange)
         {
             currentState =
                 CompanionState.Chasing;
@@ -531,7 +535,7 @@ public class CompanionController : MonoBehaviour
 
         Vector3 velocity =
             direction *
-            robotData.MoveSpeed;
+            RuntimeMoveSpeed;
 
         if (isFlying)
         {
@@ -542,8 +546,8 @@ public class CompanionController : MonoBehaviour
             velocity.y =
                 Mathf.Clamp(
                     heightDifference * 2f,
-                    -robotData.MoveSpeed,
-                    robotData.MoveSpeed
+                    -RuntimeMoveSpeed,
+                    RuntimeMoveSpeed
                 );
         }
         else
@@ -666,8 +670,8 @@ public class CompanionController : MonoBehaviour
         velocity.y =
             Mathf.Clamp(
                 heightDifference * 2f,
-                -robotData.MoveSpeed,
-                robotData.MoveSpeed
+                -RuntimeMoveSpeed,
+                RuntimeMoveSpeed
             );
 
         rb.linearVelocity =

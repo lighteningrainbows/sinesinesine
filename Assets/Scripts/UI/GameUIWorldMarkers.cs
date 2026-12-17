@@ -153,14 +153,14 @@ public class GameUIWorldMarkers : MonoBehaviour
         }
     }
     public static Color DamageColor(bool incoming, TypeRelation relation) => incoming ? new Color32(108, 0, 0, 255) :
-        relation == TypeRelation.Advantage ? new Color32(219, 214, 0, 255) : relation == TypeRelation.Disadvantage ? Cyan : new Color32(166, 166, 166, 255);
+        relation == TypeRelation.Advantage ? new Color32(219, 214, 0, 255) : relation == TypeRelation.Unfavourable ? Cyan : new Color32(166, 166, 166, 255);
     private void ShowDamage(GameObject attacker, GameObject target, int amount, TypeRelation relation)
     {
-        if (amount <= 0) return;
+        if (amount < 0) return;
         Popup popup = damageSlots.FirstOrDefault(slot => !slot.occupied);
         if (popup == null) return;
         bool incoming = target.GetComponent<EnemyHealth>() == null;
-        string accent = incoming ? "DamageRed" : relation == TypeRelation.Advantage ? "DamageYellow" : relation == TypeRelation.Disadvantage ? "DamageBlue" : "";
+        string accent = incoming ? "DamageRed" : relation == TypeRelation.Advantage ? "DamageYellow" : relation == TypeRelation.Unfavourable ? "DamageBlue" : "";
         popup.accent.gameObject.SetActive(accent.Length > 0);
         if (accent.Length > 0) popup.accent.sprite = theme.Get(accent);
         popup.label.text = amount.ToString();
