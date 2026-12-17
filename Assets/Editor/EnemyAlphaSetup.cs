@@ -60,12 +60,7 @@ public static class EnemyAlphaSetup
                 body.constraints = RigidbodyConstraints.FreezeRotation;
                 body.interpolation = RigidbodyInterpolation.Interpolate;
                 body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-                body.useGravity = i != 0 && i != 1;
-
-                var controller = new SerializedObject(root.GetComponent<EnemyController>());
-                controller.FindProperty("isFlying").boolValue = i == 0 || i == 1;
-                controller.FindProperty("hoverHeight").floatValue = 1.5f;
-                controller.ApplyModifiedPropertiesWithoutUndo();
+                body.useGravity = true;
 
                 Transform existing = root.transform.Find("AlphaVisual");
                 if (existing != null) UnityEngine.Object.DestroyImmediate(existing.gameObject);

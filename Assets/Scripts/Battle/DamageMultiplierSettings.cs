@@ -16,7 +16,9 @@ public class DamageMultiplierSettings : ScriptableObject
     private float allyAdvantage = 1.5f;
 
     [SerializeField]
-    private float allyNormal = 0.25f;
+    private float allyNormal = 1f;
+    [SerializeField] private float allyUnfavourable = .25f;
+    public float AllyUnfavourable => allyUnfavourable;
 
     [SerializeField]
     private float allyDisadvantage = 0.0f;
@@ -34,7 +36,9 @@ public class DamageMultiplierSettings : ScriptableObject
     private float enemyNormal = 1.0f;
 
     [SerializeField]
-    private float enemyDisadvantage = 0.5f;
+    private float enemyDisadvantage = 0f;
+    [SerializeField] private float enemyUnfavourable = .25f;
+    public float EnemyUnfavourable => enemyUnfavourable;
 
     // =========================================================
     // Getter

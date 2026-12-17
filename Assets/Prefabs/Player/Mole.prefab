@@ -17,6 +17,7 @@ GameObject:
   - component: {fileID: 6393067864933414585}
   - component: {fileID: 4502470698622519157}
   - component: {fileID: 4583396954432391035}
+  - component: {fileID: 147070886380245422}
   m_Layer: 6
   m_Name: Mole
   m_TagString: Untagged
@@ -154,6 +155,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3506f221ec95e5a4c89943eeb499a15d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CompanionCombat
+  attackAnimations: []
+  hitNormalizedTime: 0.5
 --- !u!135 &6393067864933414585
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -204,3 +207,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::RobotRuntimeStats
   companionController: {fileID: 7912407390137983023}
   experienceComponent: {fileID: 4502470698622519157}
+--- !u!114 &147070886380245422
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2924075902824060087}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a311378a2ed44a8f931b6cb926654e23, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RobotEquipment

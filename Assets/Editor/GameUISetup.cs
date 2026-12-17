@@ -86,6 +86,8 @@ public static class GameUISetup
                     CapturePortrait(actor.gameObject, key, false);
                 }
             }
+            EquipmentSetup.ApplyToScene(scene);
+            GameUIBarLayoutSetup.ApplyToScene(scene);
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
         }
@@ -111,6 +113,7 @@ public static class GameUISetup
             camera.gameObject.AddComponent<AudioListener>();
         }
         EventSystem();
+        EquipmentSetup.ApplyToScene(titleScene);
         EditorSceneManager.SaveScene(titleScene, TitleScene);
         string[] required = new[] { TitleScene }.Concat(PlayerScenes).ToArray();
         EditorBuildSettings.scenes = required.Select(p => new EditorBuildSettingsScene(p, true))
@@ -123,6 +126,25 @@ public static class GameUISetup
     {
         try { Apply(); EditorApplication.Exit(0); }
         catch (Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
+    }
+    public static void ApplyVolumeImagesBatch()
+    {
+        try
+        {
+            AssetDatabase.Refresh();
+            foreach (string name in new[] { "Gauge1", "Gauge2" }) ImportSprite("Assets/UI/Provided/オプションUI/オプション/" + name + ".png");
+            foreach (string path in PlayerScenes)
+            {
+                var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                UnityEngine.Object.FindFirstObjectByType<GameUIController>().BakeVolumeMeters();
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log("SUPPLIED_VOLUME_IMAGES_APPLIED");
+            EditorApplication.Exit(0);
+        }
+        catch (Exception error) { Debug.LogException(error); EditorApplication.Exit(1); }
     }
     // Explicit reset only. Normal Apply preserves existing Inspector layout edits.
     public static void RebuildLayoutBatch()

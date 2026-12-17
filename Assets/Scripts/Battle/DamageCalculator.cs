@@ -58,6 +58,9 @@ public static class DamageCalculator
         {
             switch (relation)
             {
+                case TypeRelation.Unfavourable:
+                    return settings.AllyUnfavourable;
+
                 case TypeRelation.Advantage:
                     return settings.AllyAdvantage;
 
@@ -73,6 +76,9 @@ public static class DamageCalculator
         // “G‘¤
         switch (relation)
         {
+            case TypeRelation.Unfavourable:
+                return settings.EnemyUnfavourable;
+
             case TypeRelation.Advantage:
                 return settings.EnemyAdvantage;
 

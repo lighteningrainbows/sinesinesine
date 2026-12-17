@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EnemyData
   enemyName: EnemyA_Power
   archetype: 1
-  attackKnockbackArmor: 1
+  attackKnockbackArmor: 0
   type1: {fileID: 11400000, guid: 16e0affdd2f42fa48b8fa2e3bf4c83cc, type: 2}
   type2: {fileID: 0}
   maxHP: 100

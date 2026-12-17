@@ -13,8 +13,10 @@ MonoBehaviour:
   m_Name: DamageMultiplierSettings
   m_EditorClassIdentifier: Assembly-CSharp::DamageMultiplierSettings
   allyAdvantage: 1.5
-  allyNormal: 0.25
+  allyNormal: 1
+  allyUnfavourable: 0.25
   allyDisadvantage: 0
-  enemyAdvantage: 1
+  enemyAdvantage: 1.5
   enemyNormal: 1
-  enemyDisadvantage: 1
+  enemyDisadvantage: 0
+  enemyUnfavourable: 0.25

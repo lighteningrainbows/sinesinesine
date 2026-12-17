@@ -20,6 +20,7 @@ public static class EnemyAlphaValidation
     private const string TigerOnlyKey = "EnemyAlphaValidation.TigerOnly";
     private const string RobotRunKey = "EnemyAlphaValidation.RobotModels";
     private const string CharacterRunKey = "EnemyAlphaValidation.PlayerCharacter";
+    private const string GravityRunKey = "EnemyAlphaValidation.Gravity";
     private static IEnumerator checks;
     private static Until pending;
     private static float nextTime;
@@ -108,6 +109,18 @@ public static class EnemyAlphaValidation
             EditorApplication.isPlaying = true;
         }
         catch (Exception error) { Fail(error); }
+    }
+
+    [MenuItem("Tools/Physics/Validate Character Gravity And Combat")]
+    public static void RunGravityBatch()
+    {
+        CharacterGravitySetup.Apply();
+        RunComboBatch();
+        SessionState.SetBool(GravityRunKey, true);
+        SessionState.SetBool(DodgeRunKey, true);
+        SessionState.SetBool(TigerRunKey, true);
+        SessionState.SetBool(RobotRunKey, true);
+        SessionState.SetBool(CharacterRunKey, true);
     }
 
     public static void RunComboOnlyBatch()
@@ -213,8 +226,8 @@ public static class EnemyAlphaValidation
                 prefab.GetComponentsInChildren<Collider>(true).Length == 1, $"{id}: single 2x2x2 body collider");
             Check((prefab.GetComponent<EnemyRobotAnimation>() != null || prefab.transform.Find("AlphaVisual").childCount >= 6) &&
                 !prefab.GetComponent<MeshRenderer>().enabled, $"{id}: model and original renderer");
-            Check(prefab.GetComponent<EnemyController>().IsFlying == (i == 0 || i == 1),
-                $"{id}: crow/floating fish flight setting");
+            Check(prefab.GetComponent<Rigidbody>().useGravity,
+                $"{id}: every attribute uses gravity");
         }
         Debug.Log("Enemy alpha asset validation passed.");
     }
@@ -233,7 +246,7 @@ public static class EnemyAlphaValidation
             SessionState.GetBool(BossRunKey, false) ? RunAllChecks() : RunChecks();
         nextTime = 0f;
         pending = null;
-        wallDeadline = EditorApplication.timeSinceStartup + 240;
+        wallDeadline = EditorApplication.timeSinceStartup + (SessionState.GetBool(GravityRunKey, false) ? 360 : 240);
         Application.logMessageReceived += OnLog;
         EditorApplication.update += Tick;
     }
@@ -378,14 +391,16 @@ public static class EnemyAlphaValidation
         enemy = Spawn('B');
         enemyHP = enemy.GetComponent<EnemyHealth>();
         body = enemy.GetComponent<Rigidbody>();
-        yield return new Until(() => body.position.y > 2.2f, "Aquatic enemy hovers");
+        yield return .5f;
+        Check(body.useGravity && body.position.y < 1.1f, "Aquatic enemy remains grounded");
         enemyHP.TakeDamage(1, player.transform.position);
         yield return new Until(() => enemy.CurrentState == EnemyController.EnemyState.Recovering,
-            "Floating enemy falls to the ground when struck");
-        Check(body.position.y < 1.1f, "Floating enemy lands on the ground");
-        yield return new Until(() => !enemy.IsStaggered, "Floating enemy completes its recovery");
-        Check(!body.useGravity, "Hover gravity setting is restored after recovery");
-        yield return new Until(() => body.position.y > 1.2f, "Floating enemy regains altitude");
+            "Aquatic enemy falls to the ground when struck");
+        Check(body.position.y < 1.1f, "Aquatic enemy lands on the ground");
+        yield return new Until(() => !enemy.IsStaggered, "Aquatic enemy completes its recovery");
+        Check(body.useGravity, "Gravity remains enabled after recovery for aquatic enemies");
+        yield return .5f;
+        Check(body.position.y < 1.1f, "Aquatic enemy does not rise again after recovery");
         Object.Destroy(enemy.gameObject);
         yield return .05f;
 
@@ -535,6 +550,11 @@ public static class EnemyAlphaValidation
 
     private static IEnumerator RunAllChecks()
     {
+        if (SessionState.GetBool(GravityRunKey, false))
+        {
+            IEnumerator gravity = CharacterGravityValidation.RunChecks();
+            while (gravity.MoveNext()) yield return gravity.Current;
+        }
         IEnumerator normal = RunChecks();
         while (normal.MoveNext()) yield return normal.Current;
         IEnumerator boss = BossEncounterValidation.RunChecks();
@@ -707,6 +727,7 @@ public static class EnemyAlphaValidation
 
     private static void Cleanup()
     {
+        SessionState.SetBool(GravityRunKey, false);
         GameUIController.SuppressModalScreensForValidation = false;
         SessionState.SetBool(RunKey, false);
         Application.logMessageReceived -= OnLog;

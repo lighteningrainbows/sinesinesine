@@ -17,6 +17,7 @@ GameObject:
   - component: {fileID: 9171550277973855730}
   - component: {fileID: 2835853909968521418}
   - component: {fileID: 7323751442208005279}
+  - component: {fileID: 6501717462964096779}
   m_Layer: 6
   m_Name: Crab
   m_TagString: Untagged
@@ -154,6 +155,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3506f221ec95e5a4c89943eeb499a15d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CompanionCombat
+  attackAnimations: []
+  hitNormalizedTime: 0.5
 --- !u!135 &9171550277973855730
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -204,3 +207,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::RobotRuntimeStats
   companionController: {fileID: 4775336674158668980}
   experienceComponent: {fileID: 2835853909968521418}
+--- !u!114 &6501717462964096779
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6265802770138918489}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a311378a2ed44a8f931b6cb926654e23, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RobotEquipment

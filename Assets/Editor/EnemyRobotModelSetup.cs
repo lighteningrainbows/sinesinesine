@@ -135,6 +135,7 @@ public static class EnemyRobotModelSetup
                     root.name = $"Enemy{(char)('A' + type)}" + (role == 0 ? "" : "_" + Roles[role]);
                     root.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                     root.transform.localScale = Vector3.one;
+                    CharacterGravitySetup.EnableGravity(root.GetComponent<Rigidbody>());
                     foreach (string name in new[] { "AlphaVisual", "RobotVisual" })
                     {
                         var old = root.transform.Find(name);

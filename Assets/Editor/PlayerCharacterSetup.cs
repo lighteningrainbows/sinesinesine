@@ -57,6 +57,7 @@ public static class PlayerCharacterSetup
             animator.runtimeAnimatorController = controller;
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            CharacterGravitySetup.AlignPlayerFeet(player);
             var animation = player.GetComponent<PlayerCharacterAnimation>() ?? player.gameObject.AddComponent<PlayerCharacterAnimation>();
             var settings = new SerializedObject(animation);
             settings.FindProperty("animator").objectReferenceValue = animator;

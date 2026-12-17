@@ -15,6 +15,40 @@ public static class TigerCompanionSetup
     public const string ControllerPath = AnimationFolder + "/Tiger.controller";
     private static readonly string[] MotionNames = { "Idle", "Walk", "Run", "Run_Forward", "Bite", "Roar", "ClawSwipe" };
 
+    /// <summary>既存の仲間編成やモデルを作り直さず、足運びの速度設定だけを保存する。</summary>
+    [MenuItem("Tools/Companions/Calibrate Tiger Locomotion")]
+    public static void CalibrateLocomotion()
+    {
+        if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        GameObject prefab = PrefabUtility.LoadPrefabContents(PrefabPath);
+        try { ConfigureLocomotion(prefab.GetComponent<TigerAnimation>()); PrefabUtility.SaveAsPrefabAsset(prefab, PrefabPath); }
+        finally { PrefabUtility.UnloadPrefabContents(prefab); }
+        foreach (string path in GameUISetup.PlayerScenes)
+        {
+            Scene scene = EditorSceneManager.OpenScene(path);
+            foreach (var tiger in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<TigerAnimation>(true)))
+                ConfigureLocomotion(tiger);
+            EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene);
+        }
+        AssetDatabase.SaveAssets();
+        Debug.Log("TIGER_LOCOMOTION_CALIBRATED");
+    }
+    private static void ConfigureLocomotion(TigerAnimation tiger)
+    {
+        var settings = new SerializedObject(tiger);
+        settings.FindProperty("walkReferenceSpeed").floatValue = .32f;
+        settings.FindProperty("runReferenceSpeed").floatValue = 2.53f;
+        settings.FindProperty("referenceVisualScale").floatValue = 1.8376861f;
+        settings.FindProperty("maximumWalkPlayback").floatValue = 2f;
+        settings.FindProperty("movementThreshold").floatValue = .08f;
+        settings.ApplyModifiedPropertiesWithoutUndo();
+    }
+    public static void CalibrateLocomotionBatch()
+    {
+        try { CalibrateLocomotion(); EditorApplication.Exit(0); }
+        catch (Exception error) { Debug.LogException(error); EditorApplication.Exit(1); }
+    }
+
     [MenuItem("Tools/Companions/Apply Tiger To Mole Slot")]
     public static void Apply()
     {

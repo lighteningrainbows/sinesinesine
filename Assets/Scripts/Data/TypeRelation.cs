@@ -2,5 +2,6 @@ public enum TypeRelation
 {
     Normal,
     Advantage,
-    Disadvantage
+    Disadvantage,
+    Unfavourable
 }

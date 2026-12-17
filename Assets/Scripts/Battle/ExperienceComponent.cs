@@ -29,7 +29,10 @@ public class ExperienceComponent : MonoBehaviour
         if (amount <= 0)
             return;
 
-        experience += amount;
+        // “|‚³‚ê‚½“G‚Å‚Í‚È‚­AŒoŒ±’l‚ðŽó‚¯Žæ‚é–{l‚Ì‘•”õ‚ðŽQÆ‚·‚éB—¼˜g‚Ì”{—¦‚ðŠ|‚¯‚½Œã‚ÉØ‚èŽÌ‚Ä‚éB
+        var equipment = GetComponent<RobotEquipment>();
+        if (equipment != null) amount = equipment.ScaleInteger(EquipmentStat.Experience, amount);
+        experience = (int)System.Math.Min(int.MaxValue, (long)experience + amount);
 
         Debug.Log(
             $"{gameObject.name} : " +

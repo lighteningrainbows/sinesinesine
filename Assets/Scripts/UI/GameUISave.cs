@@ -4,6 +4,7 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
+/// <summary>進行セーブの保存・読み込み。HP・経験値・装備・出撃中の仲間をシーン読み込み後に復元する。</summary>
 public static class GameUISave
 {
     [Serializable] public class Character
@@ -13,7 +14,8 @@ public static class GameUISave
     }
     [Serializable] public class Data
     {
-        public int version = 1;
+        // version 2で装備を追加。装備を持たないversion 1のセーブも読み込み可能。
+        public int version = 2;
         public string scene;
         public Vector3 position;
         public Quaternion rotation;
@@ -22,6 +24,7 @@ public static class GameUISave
         public int active;
         public string[] clearedBosses;
         public string objective, objectiveDetail, location;
+        public EquipmentSnapshot equipment;
     }
     #if UNITY_EDITOR
     public static string TestPath;
@@ -38,6 +41,7 @@ public static class GameUISave
     }
     public static Data PendingLoad { get; private set; }
     public static bool HasSave => TryRead(out _);
+    /// <summary>読み込み可能なセーブか確認する。不正な位置や装備の個数を検出したらfalseを返す。</summary>
     public static bool TryRead(out Data data)
     {
         data = null;
@@ -45,10 +49,11 @@ public static class GameUISave
         {
             if (!File.Exists(Path)) return false;
             data = JsonUtility.FromJson<Data>(File.ReadAllText(Path));
-            return data != null && data.version == 1 && data.player != null && data.player.hp > 0 &&
+            return data != null && (data.version == 1 || data.version == 2) && data.player != null && data.player.hp > 0 &&
                 (data.scene == "Assets/Scenes/Game/ExplorationArea.unity" || data.scene == "Assets/Scenes/System/Boot.unity") &&
                 !float.IsNaN(data.position.x) && !float.IsNaN(data.position.z) &&
-                !float.IsInfinity(data.position.x) && !float.IsInfinity(data.position.z);
+                !float.IsInfinity(data.position.x) && !float.IsInfinity(data.position.z) &&
+                (EquipmentSystem.Instance == null || EquipmentSystem.Instance.Validate(data.equipment));
         }
         catch (Exception) { return false; }
     }
@@ -73,13 +78,16 @@ public static class GameUISave
             active = manager.GetActiveCompanionIndex(),
             clearedBosses = UnityEngine.Object.FindObjectsByType<BossEncounter>()
                 .Where(b => b.IsCleared).Select(b => b.name).ToArray(),
-            objective = ui.ObjectiveTitle, objectiveDetail = ui.ObjectiveDetail, location = ui.Location
+            objective = ui.ObjectiveTitle, objectiveDetail = ui.ObjectiveDetail, location = ui.Location,
+            equipment = EquipmentSystem.Instance != null ? EquipmentSystem.Instance.Capture() : new EquipmentSnapshot()
         };
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path));
+        // 書き込み途中のファイルを本番として扱わないよう、一時ファイルを完成させてから置き換える。
         string temporary = Path + ".tmp";
         File.WriteAllText(temporary, JsonUtility.ToJson(data, true));
         if (File.Exists(Path)) File.Replace(temporary, Path, Path + ".bak"); else File.Move(temporary, Path);
     }
+    /// <summary>読み込んだデータを一時保持してシーンを開く。実際の復元はシーン側のStartから行う。</summary>
     public static bool Continue()
     {
         if (!TryRead(out var data)) return false;
@@ -90,6 +98,7 @@ public static class GameUISave
     }
     public static void NewGame()
     {
+        EquipmentSystem.NewGame();
         PendingLoad = null;
         Time.timeScale = 1f;
         SceneManager.LoadScene("Assets/Scenes/Game/ExplorationArea.unity");
@@ -99,6 +108,9 @@ public static class GameUISave
         Data data = PendingLoad;
         PendingLoad = null;
         if (data == null || SceneManager.GetActiveScene().path != data.scene) return;
+        // 最大HPが装備で変わるため、装備を先に戻してから経験値・現在HPを復元する。
+        if (EquipmentSystem.Instance != null && !EquipmentSystem.Instance.Restore(data.equipment))
+            throw new InvalidDataException("装備のセーブデータが不正です");
         ui.Player.GetComponent<ExperienceComponent>()?.RestoreProgress(data.player.experience);
         ui.Player.Heal(ui.Player.MaxHP);
         ui.Player.TakeDamage(Mathf.Max(0, ui.Player.CurrentHP - data.player.hp));

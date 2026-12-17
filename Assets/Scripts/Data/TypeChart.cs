@@ -31,7 +31,7 @@ public class TypeChart : MonoBehaviour
         TypeData attackType,
         TypeData defenseType)
     {
-        if (attackType == null || defenseType == null)
+        if (attackType == null || defenseType == null || attackType == defenseType)
         {
             return TypeRelation.Normal;
         }
@@ -45,19 +45,13 @@ public class TypeChart : MonoBehaviour
             }
         }
 
-        return TypeRelation.Normal;
+        return TypeRelation.Unfavourable;
     }
 
     public TypeRelation CombineRelations(
     TypeRelation relationA,
     TypeRelation relationB)
     {
-        if (relationA == TypeRelation.Disadvantage &&
-            relationB == TypeRelation.Disadvantage)
-        {
-            return TypeRelation.Disadvantage;
-        }
-
         if ((relationA == TypeRelation.Advantage &&
              relationB == TypeRelation.Disadvantage) ||
             (relationA == TypeRelation.Disadvantage &&
@@ -71,7 +65,9 @@ public class TypeChart : MonoBehaviour
         {
             return TypeRelation.Advantage;
         }
-
-        return TypeRelation.Normal;
+        // The workbook distinguishes black-line weakness from the arrow's reverse.
+        if (relationA == TypeRelation.Normal || relationB == TypeRelation.Normal) return TypeRelation.Normal;
+        if (relationA == TypeRelation.Disadvantage || relationB == TypeRelation.Disadvantage) return TypeRelation.Disadvantage;
+        return TypeRelation.Unfavourable;
     }
 }

@@ -87,6 +87,9 @@ public class EnemyHealth : MonoBehaviour, IDamageable
             controller.Defeat();
         }
 
+        // 撃破済み判定を通過した初回だけ抽選する。同じ敵への追撃で装備を重複入手させない。
+        EquipmentSystem.Instance?.RollEnemyDrop();
+
         // 敵撃破時にEXPを配る
         if (ExperienceManager.Instance != null)
         {
