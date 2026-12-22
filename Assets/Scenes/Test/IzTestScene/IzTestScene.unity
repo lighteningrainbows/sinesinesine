@@ -400,7 +400,7 @@ Transform:
   m_GameObject: {fileID: 182506615}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.01995, y: 1.05298, z: -0.4968}
+  m_LocalPosition: {x: 4, y: 2, z: -2}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1585,7 +1585,7 @@ Transform:
   m_GameObject: {fileID: 362632398}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: 1, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -2978,7 +2978,7 @@ Transform:
   m_GameObject: {fileID: 676516888}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.01995, y: 1.05298, z: -0.4968}
+  m_LocalPosition: {x: -4, y: 2, z: -2}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -4293,8 +4293,10 @@ MonoBehaviour:
   playerTag: Player
   interactAction: {fileID: -1236442046567097778, guid: ad100bfd80e561a4f940b531429682d5, type: 3}
   playerControlScripts:
-  - {fileID: 0}
-  eventCamera: {fileID: 0}
+  - {fileID: 1064150427}
+  - {fileID: 1064150426}
+  - {fileID: 1064150423}
+  eventCamera: {fileID: 1618640520}
   playOnce: 0
 --- !u!4 &891455527
 Transform:
@@ -4882,6 +4884,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UtageBubbleFollower
   bubbleRoot: {fileID: 1227865182}
+  bubbleText: {fileID: 711623071}
+  speakerText: {fileID: 1040547743}
   worldCamera: {fileID: 1618640515}
   canvas: {fileID: 981989375}
   offset: {x: 0, y: 80}
@@ -8442,38 +8446,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ee41c1712b8fca741a24a992772d93a2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RpgEventSystem.CinematicCameraController
-  inspectorMode: 0
-  cam: {fileID: 1618640515}
-  normalCameraScripts: []
-  followOffset: {x: 0, y: 2.5, z: -6}
-  lookOffset: {x: 0, y: 0, z: 0}
-  sideOffset: 1.5
-  followSmoothTime: 0.35
-  followRotationRate: 8
-  followFov: 43
-  fovRate: 5
-  returnSeconds: 1
-  testPoint: {fileID: 676516889}
-  testFollowTarget: {fileID: 1672412783}
-  testSide: 1
-  testShakeSeconds: 0.5
-  testShakeStrength: 0.08
-  <IsEventActive>k__BackingField: 0
-  followTarget: {fileID: 0}
-  followSide: 0
-  savedPosition: {x: 0, y: 0, z: 0}
-  stablePosition: {x: 0, y: 0, z: 0}
-  velocity: {x: 0, y: 0, z: 0}
-  savedRotation: {x: 0, y: 0, z: 0, w: 0}
-  stableRotation: {x: 0, y: 0, z: 0, w: 0}
-  savedFov: 0
-  stableFov: 0
-  savedScripts: []
-  savedEnabled: []
-  shotVersion: 0
-  shakeVersion: 0
-  shakeUntil: 0
-  shakeStrength: 0
 --- !u!114 &1618640519
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8500,16 +8472,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RpgEventSystem.CinematicCameraController
   characterTargets:
-  - characterId: 
+  - characterId: Player
     target: {fileID: 1064150432}
     side: 1
-  - characterId: 
+  - characterId: BOB1
     target: {fileID: 1652222078}
     side: 0
-  - characterId: 
+  - characterId: BOB2
     target: {fileID: 2004943745}
     side: 2
-  speakerMode: 0
+  speakerMode: 1
   followSwitch: 0
   switchSeconds: 1.5
   selectedCharacterId: 
@@ -8776,7 +8748,7 @@ Transform:
   m_GameObject: {fileID: 1652222072}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 40, y: 0.44, z: -40}
+  m_LocalPosition: {x: -1.5, y: 0.44, z: 4}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -9917,7 +9889,7 @@ Transform:
   m_GameObject: {fileID: 1800249485}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: 1, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -10341,7 +10313,7 @@ Transform:
   m_GameObject: {fileID: 2004943739}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 40, y: 0.44, z: 34.65}
+  m_LocalPosition: {x: 1.5, y: 0.44, z: 4}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:

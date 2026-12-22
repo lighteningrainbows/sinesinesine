@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using Utage;
 
@@ -12,56 +13,43 @@ public class UtageBubbleFollower : MonoBehaviour
         public Transform headPoint;
     }
 
-    [Header("‰ƒ‚Ì‚«o‚µ–{‘Ì")]
+    [Header("å¹ãå‡ºã—æœ¬ä½“")]
     [SerializeField] private RectTransform bubbleRoot;
 
-    [Header("3D¢ŠE‚ğ‰f‚µ‚Ä‚¢‚éƒJƒƒ‰")]
+    [Header("å¹ãå‡ºã—ã®æœ¬æ–‡ãƒ†ã‚­ã‚¹ãƒˆ")]
+    [SerializeField] private TextMeshProUGUI bubbleText;
+
+    [Header("å¹ãå‡ºã—ã®è©±è€…åãƒ†ã‚­ã‚¹ãƒˆ")]
+    [SerializeField] private TextMeshProUGUI speakerText;
+
+    [Header("3Dä¸–ç•Œã‚’æ˜ ã—ã¦ã„ã‚‹ã‚«ãƒ¡ãƒ©")]
     [SerializeField] private Camera worldCamera;
 
     [Header("Canvas")]
     [SerializeField] private Canvas canvas;
 
-    [Header("“ª‚©‚ç‚ÌƒYƒŒ")]
+    [Header("é ­ã‹ã‚‰ã®ã‚ºãƒ¬")]
     [SerializeField] private Vector2 offset = new Vector2(0, 80);
 
-    [Header("ƒLƒƒƒ‰ƒNƒ^[")]
+    [Header("ã‚­ãƒ£ãƒ©ã‚¯ã‚¿ãƒ¼")]
     [SerializeField]
     private List<CharacterTarget> characters = new();
 
-    [Header("‰ƒ‚ÌƒƒbƒZ[ƒWƒEƒBƒ“ƒhƒE")]
+    [Header("å®´ã®ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦")]
     [SerializeField]
     private AdvUguiMessageWindowTMP messageWindowTMP;
 
     private Transform currentHead;
 
-    // ‰ƒ‚Ì On Post Change Text ‚©‚çŒÄ‚Ô
-
-    // –{•¶ƒeƒLƒXƒg
-
-
+    // å®´ã® On Post Change Text ã‹ã‚‰å‘¼ã¶
     public void OnPostChangeText(AdvMessageWindow window)
     {
         if (window == null) return;
 
-        // ˜bÒID‚ğæ“¾
         string label = window.CharacterLabel;
 
-        Debug.Log($"˜bÒIDF{label}");
-
-        // TextMeshPro‚©‚ç–¼‘O‚ÆƒZƒŠƒt‚ğæ“¾
-        if (messageWindowTMP != null)
-        {
-            Debug.Log($"˜bÒ–¼F{messageWindowTMP.NameTextPro.TextMeshPro.text}");
-            Debug.Log($"ƒZƒŠƒtF{messageWindowTMP.TextPro.TextMeshPro.text}");
-        }
-        else
-        {
-            Debug.LogWarning("MessageWindowTMP‚ª–¢İ’è‚Å‚·");
-        }
-
-        // ˜bÒ‚É‘Î‰‚·‚éHeadPoint‚ğæ“¾
+        // è©±è€…ã«å¯¾å¿œã™ã‚‹HeadPointã‚’å–å¾—
         currentHead = null;
-
         foreach (CharacterTarget data in characters)
         {
             if (data.characterLabel == label)
@@ -71,18 +59,41 @@ public class UtageBubbleFollower : MonoBehaviour
             }
         }
 
+        // è©±è€…ãŒã„ãªã„ï¼ˆãƒŠãƒ¬ãƒ¼ã‚·ãƒ§ãƒ³ç­‰ï¼‰ã¨ãã¯å¹ãå‡ºã—ã‚’éš ã™
+        if (bubbleRoot != null)
+        {
+            bubbleRoot.gameObject.SetActive(currentHead != null);
+        }
+
         if (currentHead == null)
         {
-            Debug.LogWarning($"HeadPoint‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñF{label}");
+            Debug.LogWarning($"HeadPointãŒè¦‹ã¤ã‹ã‚Šã¾ã›ã‚“ï¼š{label}");
+            return;
         }
-        else
-        {
-            Debug.Log($"’Ç]æF{currentHead.name}");
-        }
+
+        SyncText();
     }
 
+    // å®´ã®åå‰ãƒ»æœ¬æ–‡ã‚’å¹ãå‡ºã—ã¸ã‚³ãƒ”ãƒ¼ã™ã‚‹ã€‚æ–‡å­—é€ã‚Šã®è¡¨ç¤ºæ–‡å­—æ•°ã‚‚åˆã‚ã›ã‚‹ã€‚
+    private void SyncText()
+    {
+        if (messageWindowTMP == null) return;
 
+        if (speakerText != null && messageWindowTMP.NameTextPro != null)
+        {
+            speakerText.text = messageWindowTMP.NameTextPro.TextMeshPro.text;
+        }
 
+        if (bubbleText != null && messageWindowTMP.TextPro != null)
+        {
+            TMP_Text source = messageWindowTMP.TextPro.TextMeshPro;
+            if (bubbleText.text != source.text)
+            {
+                bubbleText.text = source.text;
+            }
+            bubbleText.maxVisibleCharacters = source.maxVisibleCharacters;
+        }
+    }
 
     private void LateUpdate()
     {
@@ -92,35 +103,32 @@ public class UtageBubbleFollower : MonoBehaviour
             bubbleRoot == null)
             return;
 
-        // “ª‚ÌˆÊ’u‚ğƒXƒNƒŠ[ƒ“À•W‚É•ÏŠ·
+        // æ–‡å­—é€ã‚Šã‚’æ¯ãƒ•ãƒ¬ãƒ¼ãƒ åŒæœŸ
+        SyncText();
+
         Vector3 screenPosition =
             worldCamera.WorldToScreenPoint(currentHead.position);
 
-        // ƒJƒƒ‰‚ÌŒã‚ë‚É‚¢‚éê‡
         if (screenPosition.z <= 0)
             return;
 
-        // BubbleRoot‚Ìe‚ğæ“¾
         RectTransform parentRect =
             bubbleRoot.parent as RectTransform;
 
         if (parentRect == null)
             return;
 
-        // Overlay‚Ìê‡‚ÍƒJƒƒ‰‚ğnull‚É‚·‚é
         Camera uiCamera =
             canvas.renderMode == RenderMode.ScreenSpaceOverlay
             ? null
             : canvas.worldCamera;
 
-        // ƒXƒNƒŠ[ƒ“À•W‚ğeCanvas‚Ìƒ[ƒJƒ‹À•W‚É•ÏŠ·
         if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
             parentRect,
             screenPosition,
             uiCamera,
             out Vector2 localPosition))
         {
-            // Canvas‚ÌƒXƒP[ƒ‹‚ğl—¶‚µ‚Ä”z’u
             bubbleRoot.position =
                 parentRect.TransformPoint(localPosition + offset);
         }
