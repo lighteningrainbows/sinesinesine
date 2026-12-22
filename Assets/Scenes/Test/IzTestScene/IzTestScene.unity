@@ -4297,6 +4297,7 @@ MonoBehaviour:
   - {fileID: 1064150426}
   - {fileID: 1064150423}
   eventCamera: {fileID: 1618640520}
+  bubbleFollower: {fileID: 981989372}
   playOnce: 0
 --- !u!4 &891455527
 Transform:
@@ -4897,6 +4898,12 @@ MonoBehaviour:
   - characterLabel: BOB2
     headPoint: {fileID: 362632399}
   messageWindowTMP: {fileID: 899588294}
+  hideUtageMessageWindow: 1
+  utageWindowGroups:
+  - {fileID: 630121849}
+  - {fileID: 1692384476}
+  utageHideObjects:
+  - {fileID: 1430746268}
 --- !u!114 &981989373
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8917,7 +8924,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1696870225
 RectTransform:
   m_ObjectHideFlags: 0

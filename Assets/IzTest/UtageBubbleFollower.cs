@@ -4,6 +4,7 @@ using TMPro;
 using UnityEngine;
 using Utage;
 
+[DefaultExecutionOrder(1000)]
 public class UtageBubbleFollower : MonoBehaviour
 {
     [Serializable]
@@ -39,7 +40,67 @@ public class UtageBubbleFollower : MonoBehaviour
     [SerializeField]
     private AdvUguiMessageWindowTMP messageWindowTMP;
 
+    [Header("宴の下部ウィンドウを隠す")]
+    [SerializeField] private bool hideUtageMessageWindow = true;
+
+    [Header("宴の下部ウィンドウのCanvasGroup")]
+    [SerializeField] private CanvasGroup[] utageWindowGroups;
+
+    [Header("一緒に隠すオブジェクト（名前背景など）")]
+    [SerializeField] private GameObject[] utageHideObjects;
+
     private Transform currentHead;
+
+    private void Awake()
+    {
+        HideBubble();
+
+        ApplyUtageWindowVisibility();
+    }
+
+    // 吹き出しで表示するので、宴の下部ウィンドウは透明にする。
+    // コンフィグ読み込みで上書きされる場合があるため毎フレーム適用する。
+    private void ApplyUtageWindowVisibility()
+    {
+        if (hideUtageMessageWindow && utageWindowGroups != null)
+        {
+            foreach (CanvasGroup group in utageWindowGroups)
+            {
+                if (group != null)
+                {
+                    group.alpha = 0f;
+                }
+            }
+        }
+
+        if (hideUtageMessageWindow &&
+            messageWindowTMP != null &&
+            messageWindowTMP.Engine != null &&
+            messageWindowTMP.Engine.Config != null &&
+            messageWindowTMP.Engine.Config.MessageWindowTransparency < 1f)
+        {
+            messageWindowTMP.Engine.Config.MessageWindowTransparency = 1f;
+        }
+
+        // メニューを隠しているので、オート送りが残らないようにする
+        if (messageWindowTMP != null &&
+            messageWindowTMP.Engine != null &&
+            messageWindowTMP.Engine.Config != null &&
+            messageWindowTMP.Engine.Config.IsAutoBrPage)
+        {
+            messageWindowTMP.Engine.Config.IsAutoBrPage = false;
+        }
+    }
+
+    // 吹き出しを隠す。イベント終了時にScenarioTriggerから呼ぶ。
+    public void HideBubble()
+    {
+        currentHead = null;
+        if (bubbleRoot != null)
+        {
+            bubbleRoot.gameObject.SetActive(false);
+        }
+    }
 
     // 宴の On Post Change Text から呼ぶ
     public void OnPostChangeText(AdvMessageWindow window)
@@ -97,6 +158,8 @@ public class UtageBubbleFollower : MonoBehaviour
 
     private void LateUpdate()
     {
+        ApplyUtageWindowVisibility();
+
         if (currentHead == null ||
             worldCamera == null ||
             canvas == null ||
