@@ -1,7 +1,9 @@
+// 発生条件に応じて宴を再生し、イベント中のプレイヤー操作を停止・復帰する。
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Utage;
+using RpgEventSystem;
 
 public class ScenarioTrigger : MonoBehaviour
 {
@@ -30,6 +32,9 @@ public class ScenarioTrigger : MonoBehaviour
 
     [Header("イベント中に停止するプレイヤー操作")]
     [SerializeField] private Behaviour[] playerControlScripts;
+
+    [Header("イベントカメラ（任意）")]
+    [SerializeField] private CinematicCameraController eventCamera;
 
     [Header("イベント設定")]
     [SerializeField] private bool playOnce = false;
@@ -152,13 +157,24 @@ public class ScenarioTrigger : MonoBehaviour
         //プレイヤー操作停止
         LockPlayerControls();
 
+        // 自動話者追従を使う場合は、最初のセリフより前にカメラを確保する。
+        if (eventCamera != null && eventCamera.AutoSpeakerEnabled)
+            eventCamera.BeginEvent();
+
         //宴シナリオ開始
         advEngine.JumpScenario(scenarioName);
+        yield return null;
 
         //宴のシナリオが終わるまで待つ
         while (!advEngine.IsEndOrPauseScenario)
         {
             yield return null;
+        }
+
+        // カメラ演出が使用されていた場合だけ通常カメラへ戻す
+        if (eventCamera != null && eventCamera.IsEventActive)
+        {
+            yield return eventCamera.ReturnToOriginal();
         }
 
         //プレイヤー操作を元に戻す
@@ -171,9 +187,9 @@ public class ScenarioTrigger : MonoBehaviour
     private void LockPlayerControls()
     {
         previousControlStates =
-            new bool[playerControlScripts.Length];
+            new bool[playerControlScripts == null ? 0 : playerControlScripts.Length];
 
-        for (int i = 0; i < playerControlScripts.Length; i++)
+        for (int i = 0; i < previousControlStates.Length; i++)
         {
             if (playerControlScripts[i] == null)
                 continue;
@@ -192,7 +208,7 @@ public class ScenarioTrigger : MonoBehaviour
         if (previousControlStates == null)
             return;
 
-        for (int i = 0; i < playerControlScripts.Length; i++)
+        for (int i = 0; i < previousControlStates.Length; i++)
         {
             if (playerControlScripts[i] == null)
                 continue;

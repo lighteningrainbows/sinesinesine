@@ -7742,6 +7742,16 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 8
   attackHeight: 4
+  normalDuration: 0.32
+  finishDuration: 0.42
+  impactFraction: 0.5
+  chainWindow: 0.65
+  finishRecovery: 0.45
+  stepDistance: 0.5
+  assistSize: {x: 2, y: 4, z: 2}
+  airLiftDistance: 0.2
+  airLiftDuration: 0.2
+  showFeedback: 1
 --- !u!114 &1598887031
 MonoBehaviour:
   m_ObjectHideFlags: 0

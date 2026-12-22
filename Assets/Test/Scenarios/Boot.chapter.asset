@@ -44,9 +44,33 @@ MonoBehaviour:
       isEmpty: 0
       isCommentOut: 0
       debugInfo: 
+    - rowIndex: 1
+      debugIndex: 1
+      strings:
+      - Player
+      - Player
+      isEmpty: 0
+      isCommentOut: 0
+      debugInfo: 
+    - rowIndex: 2
+      debugIndex: 2
+      strings:
+      - BOB1
+      - BOB1
+      isEmpty: 0
+      isCommentOut: 0
+      debugInfo: 
+    - rowIndex: 3
+      debugIndex: 3
+      strings:
+      - BOB2
+      - BOB2
+      isEmpty: 0
+      isCommentOut: 0
+      debugInfo: 
     name: Assets/Test/Scenarios/Test.xls:Character
     type: 1
-    textLength: 166
+    textLength: 194
     headerRow: 0
     sourceAssetInEditor: {fileID: 102900000, guid: a5b9bc64d4a53764db9558f44f40cf2f, type: 3}
   - rows:

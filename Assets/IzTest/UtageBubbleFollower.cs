@@ -28,13 +28,38 @@ public class UtageBubbleFollower : MonoBehaviour
     [SerializeField]
     private List<CharacterTarget> characters = new();
 
+    [Header("宴のメッセージウィンドウ")]
+    [SerializeField]
+    private AdvUguiMessageWindowTMP messageWindowTMP;
+
     private Transform currentHead;
 
     // 宴の On Post Change Text から呼ぶ
+
+    // 本文テキスト
+
+
     public void OnPostChangeText(AdvMessageWindow window)
     {
+        if (window == null) return;
+
+        // 話者IDを取得
         string label = window.CharacterLabel;
 
+        Debug.Log($"話者ID：{label}");
+
+        // TextMeshProから名前とセリフを取得
+        if (messageWindowTMP != null)
+        {
+            Debug.Log($"話者名：{messageWindowTMP.NameTextPro.TextMeshPro.text}");
+            Debug.Log($"セリフ：{messageWindowTMP.TextPro.TextMeshPro.text}");
+        }
+        else
+        {
+            Debug.LogWarning("MessageWindowTMPが未設定です");
+        }
+
+        // 話者に対応するHeadPointを取得
         currentHead = null;
 
         foreach (CharacterTarget data in characters)
@@ -48,46 +73,56 @@ public class UtageBubbleFollower : MonoBehaviour
 
         if (currentHead == null)
         {
-            Debug.LogWarning(
-                $"吹き出し対象が登録されていません : {label}"
-            );
-        }
-    }
-
-    private void LateUpdate()
-    {
-        if (currentHead == null)
-            return;
-
-        if (worldCamera == null)
-            return;
-
-        Vector3 screenPosition =
-            worldCamera.WorldToScreenPoint(currentHead.position);
-
-        // カメラの後ろ
-        if (screenPosition.z <= 0)
-            return;
-
-        if (canvas.renderMode == RenderMode.ScreenSpaceOverlay)
-        {
-            bubbleRoot.position =
-                (Vector2)screenPosition + offset;
+            Debug.LogWarning($"HeadPointが見つかりません：{label}");
         }
         else
         {
-            RectTransform canvasRect =
-                canvas.transform as RectTransform;
+            Debug.Log($"追従先：{currentHead.name}");
+        }
+    }
 
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                canvasRect,
-                screenPosition,
-                canvas.worldCamera,
-                out Vector2 localPosition
-            );
 
-            bubbleRoot.anchoredPosition =
-                localPosition + offset;
+
+
+    private void LateUpdate()
+    {
+        if (currentHead == null ||
+            worldCamera == null ||
+            canvas == null ||
+            bubbleRoot == null)
+            return;
+
+        // 頭の位置をスクリーン座標に変換
+        Vector3 screenPosition =
+            worldCamera.WorldToScreenPoint(currentHead.position);
+
+        // カメラの後ろにいる場合
+        if (screenPosition.z <= 0)
+            return;
+
+        // BubbleRootの親を取得
+        RectTransform parentRect =
+            bubbleRoot.parent as RectTransform;
+
+        if (parentRect == null)
+            return;
+
+        // Overlayの場合はカメラをnullにする
+        Camera uiCamera =
+            canvas.renderMode == RenderMode.ScreenSpaceOverlay
+            ? null
+            : canvas.worldCamera;
+
+        // スクリーン座標を親Canvasのローカル座標に変換
+        if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
+            parentRect,
+            screenPosition,
+            uiCamera,
+            out Vector2 localPosition))
+        {
+            // Canvasのスケールを考慮して配置
+            bubbleRoot.position =
+                parentRect.TransformPoint(localPosition + offset);
         }
     }
 }
