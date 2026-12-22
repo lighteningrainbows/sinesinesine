@@ -2,6 +2,8 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
+using TMPro;
 using Utage;
 using RpgEventSystem;
 
@@ -42,7 +44,15 @@ public class ScenarioTrigger : MonoBehaviour
     [Header("イベント設定")]
     [SerializeField] private bool playOnce = false;
 
+    [Header("調べるプロンプト表示文")]
+    [SerializeField] private string interactPromptText = "E：調べる";
+
+    [Header("進行フラグ（任意）")]
+    [SerializeField] private string requiredFlag;
+    [SerializeField] private string setFlagOnComplete;
+
     private bool playerInRange;
+    private GameObject promptRoot;
     private bool hasPlayed;
     private bool isScenarioPlaying;
 
@@ -55,6 +65,7 @@ public class ScenarioTrigger : MonoBehaviour
         {
             advEngine = FindFirstObjectByType<AdvEngine>();
         }
+        CreatePrompt();
     }
 
     private void Start()
@@ -83,6 +94,8 @@ public class ScenarioTrigger : MonoBehaviour
 
     private void Update()
     {
+        UpdatePrompt();
+
         if (condition != TriggerCondition.Interact)
             return;
 
@@ -138,6 +151,9 @@ public class ScenarioTrigger : MonoBehaviour
         if (playOnce && hasPlayed)
             return;
 
+        if (!string.IsNullOrEmpty(requiredFlag) && !EventFlags.Get(requiredFlag))
+            return;
+
         if (advEngine == null)
         {
             Debug.LogError("AdvEngineが設定されていません");
@@ -189,6 +205,63 @@ public class ScenarioTrigger : MonoBehaviour
 
         hasPlayed = true;
         isScenarioPlaying = false;
+
+        if (!string.IsNullOrEmpty(setFlagOnComplete))
+        {
+            EventFlags.Set(setFlagOnComplete, true);
+        }
+    }
+
+    private void CreatePrompt()
+    {
+        Canvas canvas = FindFirstObjectByType<Canvas>();
+        if (canvas == null || promptRoot != null) return;
+
+        promptRoot = new GameObject("InteractPrompt", typeof(RectTransform), typeof(Image));
+        promptRoot.transform.SetParent(canvas.transform, false);
+        RectTransform rect = promptRoot.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.42f, 0.12f);
+        rect.anchorMax = new Vector2(0.58f, 0.18f);
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        Image image = promptRoot.GetComponent<Image>();
+        image.color = new Color(0f, 0f, 0f, 0.65f);
+        image.raycastTarget = false;
+
+        GameObject textObj = new GameObject("PromptText", typeof(RectTransform));
+        textObj.transform.SetParent(promptRoot.transform, false);
+        RectTransform textRect = textObj.GetComponent<RectTransform>();
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = Vector2.zero;
+        textRect.offsetMax = Vector2.zero;
+        TextMeshProUGUI text = textObj.AddComponent<TextMeshProUGUI>();
+        text.text = interactPromptText;
+        text.fontSize = 30f;
+        text.alignment = TextAlignmentOptions.Center;
+        text.color = Color.white;
+        text.raycastTarget = false;
+        if (bubbleFollower != null)
+        {
+            var bubbleText = bubbleFollower.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (bubbleText != null) text.font = bubbleText.font;
+        }
+
+        promptRoot.SetActive(false);
+    }
+
+    private void UpdatePrompt()
+    {
+        if (promptRoot == null) return;
+        bool show = condition == TriggerCondition.Interact
+            && playerInRange
+            && !isScenarioPlaying
+            && !(playOnce && hasPlayed)
+            && (string.IsNullOrEmpty(requiredFlag) || EventFlags.Get(requiredFlag));
+        if (promptRoot.activeSelf != show)
+        {
+            promptRoot.SetActive(show);
+        }
     }
 
     private void LockPlayerControls()
@@ -224,5 +297,25 @@ public class ScenarioTrigger : MonoBehaviour
             playerControlScripts[i].enabled =
                 previousControlStates[i];
         }
+    }
+}
+/// <summary>イベント進行フラグ。PlayerPrefsに保存される。</summary>
+public static class EventFlags
+{
+    public static bool Get(string flag)
+    {
+        return PlayerPrefs.GetInt("EventFlag_" + flag, 0) != 0;
+    }
+
+    public static void Set(string flag, bool value)
+    {
+        PlayerPrefs.SetInt("EventFlag_" + flag, value ? 1 : 0);
+        PlayerPrefs.Save();
+    }
+
+    public static void Clear(string flag)
+    {
+        PlayerPrefs.DeleteKey("EventFlag_" + flag);
+        PlayerPrefs.Save();
     }
 }

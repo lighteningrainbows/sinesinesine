@@ -1742,6 +1742,7 @@ GameObject:
   - component: {fileID: 456724014}
   - component: {fileID: 456724018}
   - component: {fileID: 456724019}
+  - component: {fileID: 456724020}
   m_Layer: 8
   m_Name: AdvEngine
   m_TagString: Untagged
@@ -4268,6 +4269,7 @@ GameObject:
   m_Component:
   - component: {fileID: 891455527}
   - component: {fileID: 891455526}
+  - component: {fileID: 891455528}
   m_Layer: 0
   m_Name: ScenarioTrigger
   m_TagString: Untagged
@@ -4288,7 +4290,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ScenarioTrigger
   advEngine: {fileID: 456724002}
-  condition: 0
+  condition: 2
   scenarioName: CameraTest
   playerTag: Player
   interactAction: {fileID: -1236442046567097778, guid: ad100bfd80e561a4f940b531429682d5, type: 3}
@@ -4299,6 +4301,9 @@ MonoBehaviour:
   eventCamera: {fileID: 1618640520}
   bubbleFollower: {fileID: 981989372}
   playOnce: 0
+  interactPromptText: "E\uFF1A\u8ABF\u3079\u308B"
+  requiredFlag: 
+  setFlagOnComplete: 
 --- !u!4 &891455527
 Transform:
   m_ObjectHideFlags: 0
@@ -4308,12 +4313,33 @@ Transform:
   m_GameObject: {fileID: 891455525}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 25.60693, y: -0, z: -21.54403}
+  m_LocalPosition: {x: 0, y: 1, z: 4}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &891455528
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 891455525}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 4, y: 3, z: 4}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &899588292
 GameObject:
   m_ObjectHideFlags: 0
@@ -4904,6 +4930,15 @@ MonoBehaviour:
   - {fileID: 1692384476}
   utageHideObjects:
   - {fileID: 1430746268}
+  bubbleImage: {fileID: 1227865183}
+  narrationBoxSprite: {fileID: 0}
+  narrationBoxColor: {r: 0, g: 0, b: 0, a: 0.7}
+  autoSizeBubble: 1
+  bubblePadding: {x: 48, y: 72}
+  bubbleMinSize: {x: 220, y: 110}
+  bubbleMaxSize: {x: 640, y: 320}
+  bubbleTailSprite: {fileID: 0}
+  bubbleTailSize: {x: 36, y: 28}
 --- !u!114 &981989373
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -10776,3 +10811,34 @@ SceneRoots:
   - {fileID: 2004943745}
   - {fileID: 891455527}
   - {fileID: 981989376}
+--- !u!114 &456724020
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 456724000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2292e1f96644ae8924bf169e49838ce, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EventCommandManager
+  eventCamera: {fileID: 1618640520}
+  bubbleFollower: {fileID: 981989372}
+  characters:
+  - name: Player
+    target: {fileID: 1064150432}
+  - name: BOB1
+    target: {fileID: 1652222078}
+  - name: BOB2
+    target: {fileID: 2004943745}
+  moveTargets:
+  - name: CameraPoint1
+    target: {fileID: 676516890}
+  - name: CameraPoint2
+    target: {fileID: 182506617}
+  cameraPoints:
+  - name: CameraPoint1
+    point: {fileID: 676516889}
+  - name: CameraPoint2
+    point: {fileID: 182506616}
