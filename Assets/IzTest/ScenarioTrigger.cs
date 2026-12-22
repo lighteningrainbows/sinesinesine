@@ -1,7 +1,9 @@
-// ”­¶ğŒ‚É‰‚¶‚Ä‰ƒ‚ğÄ¶‚µAƒCƒxƒ“ƒg’†‚ÌƒvƒŒƒCƒ„[‘€ì‚ğ’â~E•œ‹A‚·‚éB
+// ç™ºç”Ÿæ¡ä»¶ã«å¿œã˜ã¦å®´ã‚’å†ç”Ÿã—ã€ã‚¤ãƒ™ãƒ³ãƒˆä¸­ã®ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼æ“ä½œã‚’åœæ­¢ãƒ»å¾©å¸°ã™ã‚‹ã€‚
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
+using TMPro;
 using Utage;
 using RpgEventSystem;
 
@@ -15,35 +17,46 @@ public class ScenarioTrigger : MonoBehaviour
         Manual
     }
 
-    [Header("‰ƒ")]
+    [Header("å®´")]
     [SerializeField] private AdvEngine advEngine;
 
-    [Header("”­¶ğŒ")]
+    [Header("ç™ºç”Ÿæ¡ä»¶")]
     [SerializeField] private TriggerCondition condition;
 
-    [Header("Ä¶‚·‚éƒVƒiƒŠƒI")]
+    [Header("å†ç”Ÿã™ã‚‹ã‚·ãƒŠãƒªã‚ª")]
     [SerializeField] private string scenarioName;
 
-    [Header("ƒvƒŒƒCƒ„[”»’è")]
+    [Header("ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼åˆ¤å®š")]
     [SerializeField] private string playerTag = "Player";
 
-    [Header("’²‚×‚é‘€ì")]
+    [Header("èª¿ã¹ã‚‹æ“ä½œ")]
     [SerializeField] private InputActionReference interactAction;
 
-    [Header("ƒCƒxƒ“ƒg’†‚É’â~‚·‚éƒvƒŒƒCƒ„[‘€ì")]
+    [Header("ã‚¤ãƒ™ãƒ³ãƒˆä¸­ã«åœæ­¢ã™ã‚‹ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼æ“ä½œ")]
     [SerializeField] private Behaviour[] playerControlScripts;
 
-    [Header("ƒCƒxƒ“ƒgƒJƒƒ‰i”CˆÓj")]
+    [Header("ã‚¤ãƒ™ãƒ³ãƒˆã‚«ãƒ¡ãƒ©ï¼ˆä»»æ„ï¼‰")]
     [SerializeField] private CinematicCameraController eventCamera;
 
-    [Header("ƒCƒxƒ“ƒgİ’è")]
+    [Header("å¹ãå‡ºã—ï¼ˆä»»æ„ï¼‰")]
+    [SerializeField] private UtageBubbleFollower bubbleFollower;
+
+    [Header("ã‚¤ãƒ™ãƒ³ãƒˆè¨­å®š")]
     [SerializeField] private bool playOnce = false;
 
+    [Header("èª¿ã¹ã‚‹ãƒ—ãƒ­ãƒ³ãƒ—ãƒˆè¡¨ç¤ºæ–‡")]
+    [SerializeField] private string interactPromptText = "Eï¼šèª¿ã¹ã‚‹";
+
+    [Header("é€²è¡Œãƒ•ãƒ©ã‚°ï¼ˆä»»æ„ï¼‰")]
+    [SerializeField] private string requiredFlag;
+    [SerializeField] private string setFlagOnComplete;
+
     private bool playerInRange;
+    private GameObject promptRoot;
     private bool hasPlayed;
     private bool isScenarioPlaying;
 
-    // ƒCƒxƒ“ƒgŠJn‘O‚ÌON/OFFó‘Ô‚ğ•Û‘¶
+    // ã‚¤ãƒ™ãƒ³ãƒˆé–‹å§‹å‰ã®ON/OFFçŠ¶æ…‹ã‚’ä¿å­˜
     private bool[] previousControlStates;
 
     private void Awake()
@@ -52,6 +65,7 @@ public class ScenarioTrigger : MonoBehaviour
         {
             advEngine = FindFirstObjectByType<AdvEngine>();
         }
+        CreatePrompt();
     }
 
     private void Start()
@@ -80,6 +94,8 @@ public class ScenarioTrigger : MonoBehaviour
 
     private void Update()
     {
+        UpdatePrompt();
+
         if (condition != TriggerCondition.Interact)
             return;
 
@@ -112,7 +128,7 @@ public class ScenarioTrigger : MonoBehaviour
         {
             playerInRange = true;
 
-            Debug.Log("’²‚×‚é‚±‚Æ‚ª‚Å‚«‚Ü‚·");
+            Debug.Log("èª¿ã¹ã‚‹ã“ã¨ãŒã§ãã¾ã™");
         }
     }
 
@@ -135,15 +151,18 @@ public class ScenarioTrigger : MonoBehaviour
         if (playOnce && hasPlayed)
             return;
 
+        if (!string.IsNullOrEmpty(requiredFlag) && !EventFlags.Get(requiredFlag))
+            return;
+
         if (advEngine == null)
         {
-            Debug.LogError("AdvEngine‚ªİ’è‚³‚ê‚Ä‚¢‚Ü‚¹‚ñ");
+            Debug.LogError("AdvEngineãŒè¨­å®šã•ã‚Œã¦ã„ã¾ã›ã‚“");
             return;
         }
 
         if (string.IsNullOrEmpty(scenarioName))
         {
-            Debug.LogError("Scenario Name‚ªİ’è‚³‚ê‚Ä‚¢‚Ü‚¹‚ñ");
+            Debug.LogError("Scenario NameãŒè¨­å®šã•ã‚Œã¦ã„ã¾ã›ã‚“");
             return;
         }
 
@@ -154,34 +173,95 @@ public class ScenarioTrigger : MonoBehaviour
     {
         isScenarioPlaying = true;
 
-        //ƒvƒŒƒCƒ„[‘€ì’â~
+        //ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼æ“ä½œåœæ­¢
         LockPlayerControls();
 
-        // ©“®˜bÒ’Ç]‚ğg‚¤ê‡‚ÍAÅ‰‚ÌƒZƒŠƒt‚æ‚è‘O‚ÉƒJƒƒ‰‚ğŠm•Û‚·‚éB
+        // è‡ªå‹•è©±è€…è¿½å¾“ã‚’ä½¿ã†å ´åˆã¯ã€æœ€åˆã®ã‚»ãƒªãƒ•ã‚ˆã‚Šå‰ã«ã‚«ãƒ¡ãƒ©ã‚’ç¢ºä¿ã™ã‚‹ã€‚
         if (eventCamera != null && eventCamera.AutoSpeakerEnabled)
             eventCamera.BeginEvent();
 
-        //‰ƒƒVƒiƒŠƒIŠJn
+        //å®´ã‚·ãƒŠãƒªã‚ªé–‹å§‹
         advEngine.JumpScenario(scenarioName);
         yield return null;
 
-        //‰ƒ‚ÌƒVƒiƒŠƒI‚ªI‚í‚é‚Ü‚Å‘Ò‚Â
+        //å®´ã®ã‚·ãƒŠãƒªã‚ªãŒçµ‚ã‚ã‚‹ã¾ã§å¾…ã¤
         while (!advEngine.IsEndOrPauseScenario)
         {
             yield return null;
         }
 
-        // ƒJƒƒ‰‰‰o‚ªg—p‚³‚ê‚Ä‚¢‚½ê‡‚¾‚¯’ÊíƒJƒƒ‰‚Ö–ß‚·
+        // ã‚«ãƒ¡ãƒ©æ¼”å‡ºãŒä½¿ç”¨ã•ã‚Œã¦ã„ãŸå ´åˆã ã‘é€šå¸¸ã‚«ãƒ¡ãƒ©ã¸æˆ»ã™
         if (eventCamera != null && eventCamera.IsEventActive)
         {
             yield return eventCamera.ReturnToOriginal();
         }
 
-        //ƒvƒŒƒCƒ„[‘€ì‚ğŒ³‚É–ß‚·
+        //å¹ãå‡ºã—ã‚’æ¶ˆã™
+        if (bubbleFollower != null)
+            bubbleFollower.HideBubble();
+
+        //ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼æ“ä½œã‚’å…ƒã«æˆ»ã™
         UnlockPlayerControls();
 
         hasPlayed = true;
         isScenarioPlaying = false;
+
+        if (!string.IsNullOrEmpty(setFlagOnComplete))
+        {
+            EventFlags.Set(setFlagOnComplete, true);
+        }
+    }
+
+    private void CreatePrompt()
+    {
+        Canvas canvas = FindFirstObjectByType<Canvas>();
+        if (canvas == null || promptRoot != null) return;
+
+        promptRoot = new GameObject("InteractPrompt", typeof(RectTransform), typeof(Image));
+        promptRoot.transform.SetParent(canvas.transform, false);
+        RectTransform rect = promptRoot.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.42f, 0.12f);
+        rect.anchorMax = new Vector2(0.58f, 0.18f);
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        Image image = promptRoot.GetComponent<Image>();
+        image.color = new Color(0f, 0f, 0f, 0.65f);
+        image.raycastTarget = false;
+
+        GameObject textObj = new GameObject("PromptText", typeof(RectTransform));
+        textObj.transform.SetParent(promptRoot.transform, false);
+        RectTransform textRect = textObj.GetComponent<RectTransform>();
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = Vector2.zero;
+        textRect.offsetMax = Vector2.zero;
+        TextMeshProUGUI text = textObj.AddComponent<TextMeshProUGUI>();
+        text.text = interactPromptText;
+        text.fontSize = 30f;
+        text.alignment = TextAlignmentOptions.Center;
+        text.color = Color.white;
+        text.raycastTarget = false;
+        if (bubbleFollower != null)
+        {
+            var bubbleText = bubbleFollower.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (bubbleText != null) text.font = bubbleText.font;
+        }
+
+        promptRoot.SetActive(false);
+    }
+
+    private void UpdatePrompt()
+    {
+        if (promptRoot == null) return;
+        bool show = condition == TriggerCondition.Interact
+            && playerInRange
+            && !isScenarioPlaying
+            && !(playOnce && hasPlayed)
+            && (string.IsNullOrEmpty(requiredFlag) || EventFlags.Get(requiredFlag));
+        if (promptRoot.activeSelf != show)
+        {
+            promptRoot.SetActive(show);
+        }
     }
 
     private void LockPlayerControls()
@@ -194,11 +274,11 @@ public class ScenarioTrigger : MonoBehaviour
             if (playerControlScripts[i] == null)
                 continue;
 
-            //Œ³‚Ìó‘Ô‚ğ•Û‘¶
+            //å…ƒã®çŠ¶æ…‹ã‚’ä¿å­˜
             previousControlStates[i] =
                 playerControlScripts[i].enabled;
 
-            //‘€ì’â~
+            //æ“ä½œåœæ­¢
             playerControlScripts[i].enabled = false;
         }
     }
@@ -213,9 +293,29 @@ public class ScenarioTrigger : MonoBehaviour
             if (playerControlScripts[i] == null)
                 continue;
 
-            //ƒCƒxƒ“ƒg‘O‚Ìó‘Ô‚É–ß‚·
+            //ã‚¤ãƒ™ãƒ³ãƒˆå‰ã®çŠ¶æ…‹ã«æˆ»ã™
             playerControlScripts[i].enabled =
                 previousControlStates[i];
         }
+    }
+}
+/// <summary>ã‚¤ãƒ™ãƒ³ãƒˆé€²è¡Œãƒ•ãƒ©ã‚°ã€‚PlayerPrefsã«ä¿å­˜ã•ã‚Œã‚‹ã€‚</summary>
+public static class EventFlags
+{
+    public static bool Get(string flag)
+    {
+        return PlayerPrefs.GetInt("EventFlag_" + flag, 0) != 0;
+    }
+
+    public static void Set(string flag, bool value)
+    {
+        PlayerPrefs.SetInt("EventFlag_" + flag, value ? 1 : 0);
+        PlayerPrefs.Save();
+    }
+
+    public static void Clear(string flag)
+    {
+        PlayerPrefs.DeleteKey("EventFlag_" + flag);
+        PlayerPrefs.Save();
     }
 }
