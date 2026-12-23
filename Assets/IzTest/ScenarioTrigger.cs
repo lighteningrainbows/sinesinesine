@@ -23,6 +23,15 @@ public class ScenarioTrigger : MonoBehaviour
     [Header("発生条件")]
     [SerializeField] private TriggerCondition condition;
 
+    [Header("追加の発生条件（併用可）")]
+    [SerializeField] private bool alsoOnPlayerEnter;
+    [SerializeField] private bool alsoOnInteract;
+    [SerializeField] private bool alsoOnSceneStart;
+
+    private bool TriggerOnEnter => condition == TriggerCondition.PlayerEnter || alsoOnPlayerEnter;
+    private bool TriggerOnInteract => condition == TriggerCondition.Interact || alsoOnInteract;
+    private bool TriggerOnStart => condition == TriggerCondition.SceneStart || alsoOnSceneStart;
+
     [Header("再生するシナリオ")]
     [SerializeField] private string scenarioName;
 
@@ -34,6 +43,9 @@ public class ScenarioTrigger : MonoBehaviour
 
     [Header("イベント中に停止するプレイヤー操作")]
     [SerializeField] private Behaviour[] playerControlScripts;
+
+    [Header("イベント中に自動で停止する操作（クラス名）")]
+    [SerializeField] private string[] autoLockTypeNames = { "CompanionManager", "LockonManager" };
 
     [Header("イベントカメラ（任意）")]
     [SerializeField] private CinematicCameraController eventCamera;
@@ -58,6 +70,8 @@ public class ScenarioTrigger : MonoBehaviour
 
     // イベント開始前のON/OFF状態を保存
     private bool[] previousControlStates;
+    private System.Collections.Generic.List<Behaviour> autoLockedScripts;
+    private System.Collections.Generic.List<bool> autoLockedStates;
 
     private void Awake()
     {
@@ -70,7 +84,7 @@ public class ScenarioTrigger : MonoBehaviour
 
     private void Start()
     {
-        if (condition == TriggerCondition.SceneStart)
+        if (TriggerOnStart)
         {
             PlayScenario();
         }
@@ -96,7 +110,7 @@ public class ScenarioTrigger : MonoBehaviour
     {
         UpdatePrompt();
 
-        if (condition != TriggerCondition.Interact)
+        if (!TriggerOnInteract)
             return;
 
         if (!playerInRange)
@@ -119,12 +133,12 @@ public class ScenarioTrigger : MonoBehaviour
         if (!other.CompareTag(playerTag))
             return;
 
-        if (condition == TriggerCondition.PlayerEnter)
+        if (TriggerOnEnter)
         {
             PlayScenario();
         }
 
-        if (condition == TriggerCondition.Interact)
+        if (TriggerOnInteract)
         {
             playerInRange = true;
 
@@ -137,7 +151,7 @@ public class ScenarioTrigger : MonoBehaviour
         if (!other.CompareTag(playerTag))
             return;
 
-        if (condition == TriggerCondition.Interact)
+        if (TriggerOnInteract)
         {
             playerInRange = false;
         }
@@ -253,7 +267,7 @@ public class ScenarioTrigger : MonoBehaviour
     private void UpdatePrompt()
     {
         if (promptRoot == null) return;
-        bool show = condition == TriggerCondition.Interact
+        bool show = TriggerOnInteract
             && playerInRange
             && !isScenarioPlaying
             && !(playOnce && hasPlayed)
@@ -266,6 +280,27 @@ public class ScenarioTrigger : MonoBehaviour
 
     private void LockPlayerControls()
     {
+        // 仲間ロボット切り替え等、入力を直接読む操作も止める（他チームのコードは編集しない）
+        autoLockedScripts = new System.Collections.Generic.List<Behaviour>();
+        autoLockedStates = new System.Collections.Generic.List<bool>();
+        if (autoLockTypeNames != null)
+        {
+            foreach (var behaviour in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+            {
+                if (behaviour == null) continue;
+                string typeName = behaviour.GetType().Name;
+                bool match = false;
+                foreach (string name in autoLockTypeNames)
+                {
+                    if (typeName == name) { match = true; break; }
+                }
+                if (!match) continue;
+                autoLockedScripts.Add(behaviour);
+                autoLockedStates.Add(behaviour.enabled);
+                behaviour.enabled = false;
+            }
+        }
+
         previousControlStates =
             new bool[playerControlScripts == null ? 0 : playerControlScripts.Length];
 
@@ -285,6 +320,17 @@ public class ScenarioTrigger : MonoBehaviour
 
     private void UnlockPlayerControls()
     {
+        if (autoLockedScripts != null)
+        {
+            for (int i = 0; i < autoLockedScripts.Count; i++)
+            {
+                if (autoLockedScripts[i] != null)
+                    autoLockedScripts[i].enabled = autoLockedStates[i];
+            }
+            autoLockedScripts = null;
+            autoLockedStates = null;
+        }
+
         if (previousControlStates == null)
             return;
 
