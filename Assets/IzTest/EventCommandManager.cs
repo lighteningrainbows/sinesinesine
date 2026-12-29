@@ -22,6 +22,11 @@ using RpgEventSystem;
 ///   FlagClear Arg1=フラグ名
 ///   TextSpeed Arg1=0〜1（1が最速）
 ///   CharAnim  Arg1=キャラ名 Arg2=モーション名（Animatorのトリガー/ステート） Arg3=待ち秒数（任意）
+///   CharFace  Arg1=キャラ名 Arg2=向き先の名前（キャラ/移動先）またはX座標 Arg3=Z座標（座標指定時） Arg4=秒数（任意）
+/// 同時実行: CharMove/CharAnim/CamShot/CharFace の最後の引数に「同時」と書くと、
+/// 終わるのを待たずに次の行へ進む。歩きながら喋る・複数人が同時に移動する等に使う。
+///   例: CharMove BOB1 Point1 3 同時 → 次のセリフが移動中に表示される
+///   例: CharMove BOB1 Point1 3 同時 / CharMove BOB2 Point2 3 同時 → 2人同時に移動
 /// 暗転・待ち・画面揺れ（全体）は宴標準の FadeOut/FadeIn/Wait/Shake を使う。
 /// </summary>
 public class EventCommandManager : AdvCustomCommandManager
@@ -78,6 +83,7 @@ public class EventCommandManager : AdvCustomCommandManager
             case "BubbleDir":
             case "BubbleHide":
             case "CharAnim":
+            case "CharFace":
             case "TextSpeed":
             case "FlagSet":
             case "FlagClear":
@@ -116,6 +122,8 @@ public class EventCommandManager : AdvCustomCommandManager
     private class EventCommand : AdvCommand
     {
         private readonly string commandId;
+        public bool finished;
+        public bool parallel;
 
         public EventCommand(StringGridRow row, string id) : base(row)
         {
@@ -129,12 +137,13 @@ public class EventCommandManager : AdvCustomCommandManager
                 Debug.LogError("[EventCommand] EventCommandManager が見つかりません");
                 return;
             }
+            parallel = Arg(2) == "同時" || Arg(3) == "同時" || Arg(4) == "同時" || Arg(5) == "同時";
             instance.StartCoroutine(instance.Run(commandId, this, engine));
         }
 
         public override bool Wait(AdvEngine engine)
         {
-            return instance != null && instance.isRunning;
+            return !parallel && !finished;
         }
 
         public string Arg(int index)
@@ -145,6 +154,16 @@ public class EventCommandManager : AdvCustomCommandManager
         public float ArgFloat(int index, float defaultValue)
         {
             return ParseCellOptional<float>("Arg" + index, defaultValue);
+        }
+    }
+
+    private static void FaceTowards(Transform character, Vector3 target)
+    {
+        Vector3 dir = target - character.position;
+        dir.y = 0f;
+        if (dir.sqrMagnitude > 0.0001f)
+        {
+            character.rotation = Quaternion.LookRotation(dir.normalized);
         }
     }
 
@@ -191,6 +210,7 @@ public class EventCommandManager : AdvCustomCommandManager
                 {
                     Vector3 start = character.position;
                     Vector3 end = new Vector3(target.position.x, start.y, target.position.z);
+                    FaceTowards(character, end);
                     float elapsed = 0f;
                     while (elapsed < seconds)
                     {
@@ -203,6 +223,55 @@ public class EventCommandManager : AdvCustomCommandManager
                 else
                 {
                     Debug.LogWarning($"[EventCommand] CharMove: キャラか移動先が見つかりません {command.Arg(1)} -> {command.Arg(2)}");
+                }
+                break;
+            }
+            case "CharFace":
+            {
+                var character = FindCharacter(command.Arg(1));
+                if (character == null)
+                {
+                    Debug.LogWarning($"[EventCommand] CharFace: キャラが見つかりません {command.Arg(1)}");
+                    break;
+                }
+                Vector3 lookTarget;
+                var named = FindCharacter(command.Arg(2)) ?? FindMoveTarget(command.Arg(2));
+                if (named != null)
+                {
+                    lookTarget = named.position;
+                }
+                else if (float.TryParse(command.Arg(2), out float x) &&
+                         float.TryParse(command.Arg(3), out float z))
+                {
+                    lookTarget = new Vector3(x, character.position.y, z);
+                }
+                else
+                {
+                    Debug.LogWarning($"[EventCommand] CharFace: 向き先が見つかりません {command.Arg(2)}");
+                    break;
+                }
+                float seconds = command.ArgFloat(4, 0f);
+                if (seconds > 0f)
+                {
+                    Quaternion from = character.rotation;
+                    Vector3 dir = lookTarget - character.position;
+                    dir.y = 0f;
+                    if (dir.sqrMagnitude > 0.0001f)
+                    {
+                        Quaternion to = Quaternion.LookRotation(dir.normalized);
+                        float elapsed = 0f;
+                        while (elapsed < seconds)
+                        {
+                            elapsed += Time.deltaTime;
+                            character.rotation = Quaternion.Slerp(from, to, Mathf.Clamp01(elapsed / seconds));
+                            yield return null;
+                        }
+                        character.rotation = to;
+                    }
+                }
+                else
+                {
+                    FaceTowards(character, lookTarget);
                 }
                 break;
             }
@@ -286,6 +355,7 @@ public class EventCommandManager : AdvCustomCommandManager
                 break;
             }
         }
+        command.finished = true;
         isRunning = false;
     }
 }
