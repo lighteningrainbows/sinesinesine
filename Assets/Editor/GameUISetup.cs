@@ -22,7 +22,8 @@ public static class GameUISetup
     {
         if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
         AssetDatabase.Refresh();
-        foreach (string path in Directory.GetFiles("Assets/UI/Provided", "*.png", SearchOption.AllDirectories)) ImportSprite(path);
+        foreach (string path in Directory.GetFiles("Assets/UI/Provided", "*.png", SearchOption.AllDirectories)
+            .Where(path => !path.Replace('\\', '/').Contains("/DecemberUI/"))) ImportSprite(path);
         var theme = AssetDatabase.LoadAssetAtPath<GameUITheme>(ThemePath);
         if (theme == null) { theme = ScriptableObject.CreateInstance<GameUITheme>(); AssetDatabase.CreateAsset(theme, ThemePath); }
         theme.hideFlags = HideFlags.DontUnloadUnusedAsset;
@@ -88,10 +89,12 @@ public static class GameUISetup
             }
             EquipmentSetup.ApplyToScene(scene);
             GameUIBarLayoutSetup.ApplyToScene(scene);
+            DecemberUISetup.ConfigureGameplay(controller, theme);
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
         }
         theme.sprites = Directory.GetFiles("Assets/UI/Provided", "*.png", SearchOption.AllDirectories)
+            .Where(path => !path.Replace('\\', '/').Contains("/DecemberUI/"))
             .Concat(Directory.GetFiles("Assets/UI/Portraits", "*.png"))
             .Select(p => AssetDatabase.LoadAssetAtPath<Sprite>(p.Replace('\\', '/'))).Where(s => s != null).ToArray();
         theme.hideFlags = HideFlags.None;
@@ -100,10 +103,7 @@ public static class GameUISetup
         var titleScene = titleExists ? EditorSceneManager.OpenScene(TitleScene, OpenSceneMode.Single) : EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var script = UnityEngine.Object.FindFirstObjectByType<GameUITitle>();
         if (script == null) script = Canvas("TitleUI").AddComponent<GameUITitle>();
-        var titleSettings = new SerializedObject(script);
-        if (titleSettings.FindProperty("theme").objectReferenceValue == null) titleSettings.FindProperty("theme").objectReferenceValue = theme;
-        titleSettings.ApplyModifiedPropertiesWithoutUndo();
-        if (rebuildLayouts || titleSettings.FindProperty("buttons").arraySize == 0) script.BakeLayout();
+        DecemberUISetup.ConfigureTitle(script, theme);
         if (!titleExists)
         {
             var camera = new GameObject("Main Camera").AddComponent<Camera>();
@@ -183,7 +183,7 @@ public static class GameUISetup
         // Pointer events are native; keyboard/gamepad navigation is owned by the menu to avoid double submissions.
         input.move = input.submit = input.cancel = null;
     }
-    private static void ImportSprite(string path)
+    internal static void ImportSprite(string path, int maxSize = 4096, bool compress = false)
     {
         path = path.Replace('\\', '/');
         AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
@@ -192,8 +192,8 @@ public static class GameUISetup
         importer.spriteImportMode = SpriteImportMode.Single;
         importer.alphaIsTransparency = true;
         importer.mipmapEnabled = false;
-        importer.maxTextureSize = 4096;
-        importer.textureCompression = TextureImporterCompression.Uncompressed;
+        importer.maxTextureSize = maxSize;
+        importer.textureCompression = compress ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Uncompressed;
         importer.SaveAndReimport();
     }
     private static void CapturePortrait(GameObject source, string key, bool human)

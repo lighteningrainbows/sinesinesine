@@ -16,7 +16,7 @@ public class EquipmentUIButton : MonoBehaviour
             case ActionKind.Slot: panel.SelectSlot(index); break;
             case ActionKind.Item: panel.SelectItem(index); break;
             case ActionKind.Page: panel.TurnPage(index); break;
-            case ActionKind.Commit: panel.Commit(); break;
+            case ActionKind.Commit: break; // 旧画面との互換用。新画面では選択した時点で確定する。
             case ActionKind.Back: panel.Back(); break;
         }
     }

@@ -16,7 +16,7 @@ public class GameUIController : MonoBehaviour
     public static GameUIController Instance { get; private set; }
     public static bool SuppressModalScreensForValidation;
     private static int blockedThroughFrame;
-    public static bool BlocksGameplayInput => (Instance != null && (Instance.MenuOpen || Instance.gameOver)) || Time.frameCount <= blockedThroughFrame;
+    public static bool BlocksGameplayInput => (Instance != null && (Instance.MenuOpen || Instance.gameOver || Instance.GameCleared)) || Time.frameCount <= blockedThroughFrame;
     [SerializeField] private GameUITheme theme;
     [SerializeField] private PlayerHealth player;
     [SerializeField] private string objectiveTitle = "強敵エリアを調べる";
@@ -28,6 +28,7 @@ public class GameUIController : MonoBehaviour
     public string Location => location;
     public bool InBattle { get; private set; }
     public bool MenuOpen { get; private set; }
+    public bool GameCleared { get; private set; }
     public bool ResultVisible => resultRoot != null && resultRoot.gameObject.activeSelf;
     public int SelectedTab => tab;
     public int SelectedDetail => detail;
@@ -61,6 +62,10 @@ public class GameUIController : MonoBehaviour
     [SerializeField] private List<GameUIVolumeMeter> volumeMeters = new List<GameUIVolumeMeter>();
     [SerializeField] private GameUIEquipmentPanel equipmentPanel;
     [SerializeField] private TMP_Text equipmentResult;
+    [SerializeField] private GameUIEndingScreen gameOverScreen, clearScreen;
+    [SerializeField] private Transform clearInteractionPoint;
+    [SerializeField] private TMP_Text clearPrompt;
+    private float nextRecovery;
     private int equipmentBattleStart;
     public GameUIEquipmentPanel EquipmentPanel => equipmentPanel;
     [Serializable]
@@ -82,7 +87,10 @@ public class GameUIController : MonoBehaviour
     private void Start()
     {
         RefreshOwned();
+        bool loading = GameUISave.PendingLoad != null;
         GameUISave.Restore(this);
+        nextRecovery = Time.time + 10;
+        if (!loading) GameUISave.Autosave(this);
         RefreshHUD();
     }
     private Sprite S(string name) => theme.Get(name);
@@ -388,18 +396,45 @@ public class GameUIController : MonoBehaviour
     private void Update()
     {
         if (player == null) return;
-        if (!SuppressModalScreensForValidation && player.CurrentHP <= 0 && !gameOver) OpenGameOver();
+        if (!SuppressModalScreensForValidation && player.CurrentHP <= 0 && !gameOver && !GameCleared) OpenGameOver();
         HandleInput();
+        if (gameOver || GameCleared) return;
         if (Time.unscaledTime >= nextScan)
         {
             nextScan = Time.unscaledTime + .1f;
             RefreshOwned();
             RefreshBattle();
         }
+        RecoverOutsideBattle();
         RefreshHUD();
+        UpdateClearInteraction();
         if (ResultVisible && Time.time >= resultUntil) resultRoot.gameObject.SetActive(false);
         if (ResultVisible) AnimateResult();
         if (MenuOpen) RefreshMenu();
+    }
+
+    private void RecoverOutsideBattle()
+    {
+        if (InBattle || MenuOpen || player.CurrentHP <= 0 || Time.time < nextRecovery) return;
+        nextRecovery = Time.time + 1;
+        if (player.CurrentHP < player.MaxHP) player.Heal(Mathf.Max(1, player.MaxHP / 20));
+        var roster = CompanionManager.Instance;
+        if (roster == null) return;
+        for (int i = 0; i < roster.GetCompanionCount(); i++)
+        {
+            var robot = roster.GetCompanion(i)?.GetComponent<RobotRuntimeStats>();
+            if (robot == null) continue;
+            robot.EnsureInitialized();
+            if (robot.CurrentHP < robot.MaxHP)
+                robot.RestoreHealth(Mathf.Min(robot.MaxHP, robot.CurrentHP + Mathf.Max(1, robot.MaxHP / 20)));
+        }
+    }
+
+    private static void UpdateHPFill(Image fill, int current, int maximum)
+    {
+        float fraction = maximum > 0 ? (float)current / maximum : 0;
+        if (fraction <= fill.fillAmount) fill.fillAmount = fraction;
+        else fill.fillAmount = Mathf.MoveTowards(fill.fillAmount, fraction, Time.deltaTime * .27f);
     }
     private void LateUpdate()
     {
@@ -422,13 +457,13 @@ public class GameUIController : MonoBehaviour
     private void RefreshHUD()
     {
         hpNumber.text = $"{player.CurrentHP}/{player.MaxHP}";
-        hpFill.fillAmount = player.MaxHP > 0 ? (float)player.CurrentHP / player.MaxHP : 0;
+        UpdateHPFill(hpFill, player.CurrentHP, player.MaxHP);
         stateImage.sprite = S(InBattle ? "BattleUI" : "SearchingUI");
         purposeImage.sprite = S(InBattle ? "Elimination" : "NextPurpose");
         purposeText.text = InBattle ? "" : objectiveTitle;
         var boss = areas.FirstOrDefault(b => b != null && b.IsInsideArea(player.transform.position));
         if (objectiveTitle == "強敵エリアを調べる" && areas.Any(b => b != null && b.IsCleared))
-            SetObjective("周辺を探索する", "強敵ロボットを排除した。周辺の探索を続ける。");
+            SetObjective("帰還地点へ戻る", "強敵ロボットを排除した。出発地点へ戻って、帰還地点を調べよう。");
         locationText.text = boss != null ? "強敵ロボットエリア" : location;
         for (int i = 0; i < owned.Count; i++)
         {
@@ -439,7 +474,7 @@ public class GameUIController : MonoBehaviour
             bool active = !dead && CompanionManager.Instance.ActiveCompanion == owned[i];
             r.frame.sprite = S(dead ? "RobotHPBar3" : active ? "RobotHPBar2" : "RobotHPBar");
             r.number.text = stats != null ? $"{stats.CurrentHP}/{stats.MaxHP}" : "";
-            r.fill.fillAmount = stats != null && stats.MaxHP > 0 ? (float)stats.CurrentHP / stats.MaxHP : 0;
+            UpdateHPFill(r.fill, stats?.CurrentHP ?? 0, stats?.MaxHP ?? 0);
             r.badge.gameObject.SetActive(active);
             r.portrait.gameObject.SetActive(!dead);
             r.portraitBacking.SetActive(!dead);
@@ -450,7 +485,8 @@ public class GameUIController : MonoBehaviour
     private IEnumerable<GameObject> Actors() => new[] { player.gameObject }.Concat(owned.Where(c => c != null).Select(c => c.gameObject));
     private void BeginBattle()
     {
-        if (InBattle || gameOver) return;
+        if (InBattle || gameOver || GameCleared) return;
+        GameUISave.Autosave(this);
         RefreshOwned();
         rewards.Clear(); participants.Clear();
         foreach (var actor in Actors())
@@ -491,12 +527,16 @@ public class GameUIController : MonoBehaviour
         {
             InBattle = false;
             ShowResult();
+            nextRecovery = Time.time + 10;
+            GameUISave.Autosave(this);
             GameManager.Instance?.ChangeState(MenuOpen ? GameState.Pause : GameState.Exploration);
         }
         else if (alerted.Length == 0 && !participants.Any(h => h != null && h.gameObject.activeInHierarchy && h.GetComponent<EnemyController>()?.HasDetectedPlayer == true))
         {
             InBattle = false;
             rewards.Clear(); participants.Clear();
+            nextRecovery = Time.time + 10;
+            GameUISave.Autosave(this);
             GameManager.Instance?.ChangeState(MenuOpen ? GameState.Pause : GameState.Exploration);
         }
     }
@@ -562,7 +602,7 @@ public class GameUIController : MonoBehaviour
     }
     public void OpenMenu()
     {
-        if (gameOver || MenuOpen) return;
+        if (gameOver || GameCleared || MenuOpen) return;
         MenuOpen = true;
         player.GetComponent<PlayerController>().SuspendInput();
         Pause();
@@ -627,28 +667,12 @@ public class GameUIController : MonoBehaviour
             row.level.text = "Lv." + (xp != null ? xp.Level : 1);
             UpdateExperience(row, xp);
         }
-        bool editingEquipment = false;
-        statusDetail.gameObject.SetActive(showCharacter);
-        if (showCharacter && detail < actors.Length)
+        statusDetail.gameObject.SetActive(false);
+        if (equipmentPanel != null)
         {
-            var actor = actors[detail];
-            var hp = actor.GetComponent<IDamageable>();
-            var robot = actor.GetComponent<RobotRuntimeStats>();
-            var ally = actor.GetComponent<CompanionController>();
-            int attack = robot != null ? robot.Attack : player.PlayerData.Attack;
-            string type = ally != null ? ally.RobotData.Type1.TypeName : "主人公";
-            statusDetail.text = $"{NameOf(actor)}\n\nHP   {hp.CurrentHP} / {hp.MaxHP}\n\n攻撃力   {attack}\n\nタイプ   {type}\n\n装備   なし";
-            var equipment = actor.GetComponent<RobotEquipment>();
-            if (tab == 0 && equipment != null && equipmentPanel != null)
-            {
-                editingEquipment = true;
-                statusDetail.gameObject.SetActive(false);
-                // 仲間の詳細は装備画面へ切り替える。プレイヤーは従来のステータス詳細を使う。
-                equipmentPanel.Show(equipment);
-                hint.text = "装備は探索中に変更できます     左右：攻撃／防御枠   F / Y：装備を確定   Esc / B：戻る";
-            }
+            if (tab == 0 && showCharacter && detail < actors.Length) equipmentPanel.Show(actors[detail]);
+            else equipmentPanel.gameObject.SetActive(false);
         }
-        if (!editingEquipment && equipmentPanel != null) equipmentPanel.gameObject.SetActive(false);
         volumeMeters[0].SetValue(GameUIAudio.Music);
         volumeMeters[1].SetValue(GameUIAudio.Effects);
     }
@@ -715,10 +739,15 @@ public class GameUIController : MonoBehaviour
     {
         var k = Keyboard.current; var g = Gamepad.current;
         bool toggle = (k != null && (k.escapeKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame)) || (g != null && g.startButton.wasPressedThisFrame);
-        if (gameOver)
+        if (gameOver || GameCleared)
         {
-            if (k != null && k.enterKey.wasPressedThisFrame || g != null && g.buttonSouth.wasPressedThisFrame) Retry();
-            else if (k != null && k.escapeKey.wasPressedThisFrame || g != null && g.buttonEast.wasPressedThisFrame) ReturnToTitle();
+            (GameCleared ? clearScreen : gameOverScreen)?.HandleInput();
+            return;
+        }
+        if (MenuOpen && equipmentPanel != null && equipmentPanel.gameObject.activeInHierarchy)
+        {
+            if (k?.tabKey.wasPressedThisFrame == true || g?.startButton.wasPressedThisFrame == true) equipmentPanel.Back();
+            else equipmentPanel.HandleInput();
             return;
         }
         if (toggle)
@@ -730,11 +759,6 @@ public class GameUIController : MonoBehaviour
             return;
         }
         if (!MenuOpen) return;
-        if (equipmentPanel != null && equipmentPanel.gameObject.activeInHierarchy)
-        {
-            equipmentPanel.HandleInput();
-            return;
-        }
         if (g != null && g.buttonEast.wasPressedThisFrame)
         {
             if (showCharacter) showCharacter = false;
@@ -774,11 +798,43 @@ public class GameUIController : MonoBehaviour
     }
     public void Retry()
     {
-        Time.timeScale = 1f;
-        SceneManager.LoadScene(SceneManager.GetActiveScene().path);
+        GameUISave.Continue();
+    }
+
+    private void UpdateClearInteraction()
+    {
+        if (clearPrompt == null || clearInteractionPoint == null) return;
+        bool available = !SuppressModalScreensForValidation && !InBattle && !MenuOpen && player.CurrentHP > 0 &&
+            areas.Length > 0 && areas.All(area => area == null || area.IsCleared);
+        float distance = Vector3.Distance(player.transform.position, clearInteractionPoint.position);
+        clearPrompt.gameObject.SetActive(available);
+        if (!available) return;
+        clearPrompt.text = distance <= 4f ? "F / A　帰還地点を調べる" : $"帰還地点まで {distance:0} m";
+        if (distance <= 4f && (Keyboard.current?.fKey.wasPressedThisFrame == true || Gamepad.current?.buttonSouth.wasPressedThisFrame == true))
+        {
+            SaveEventBoundary();
+            OpenGameClear();
+        }
+    }
+
+    // 会話などのシーンイベントでは、開始直前と終了時にこの保存口を呼ぶ。
+    public void SaveEventBoundary() => GameUISave.Autosave(this);
+
+    public void OpenGameClear() => OpenGameClear(true);
+    public void OpenGameClear(bool save)
+    {
+        if (GameCleared || gameOver || clearScreen == null) return;
+        if (MenuOpen) CloseMenu();
+        GameCleared = true;
+        player.GetComponent<PlayerController>().SuspendInput();
+        resultRoot.gameObject.SetActive(false);
+        clearScreen.gameObject.SetActive(true);
+        Pause();
+        if (save) SaveEventBoundary();
     }
     public void ReturnToTitle()
     {
+        if (!gameOver && !GameCleared && !InBattle) GameUISave.Autosave(this);
         Time.timeScale = 1f;
         SceneManager.LoadScene("Assets/Scenes/System/Title.unity");
     }
@@ -787,7 +843,7 @@ public class GameUIController : MonoBehaviour
         BattleSystem.DamageApplying -= OnDamage;
         RenderPipelineManager.beginCameraRendering -= BeginMapRendering;
         RenderPipelineManager.endCameraRendering -= EndMapRendering;
-        if (MenuOpen || gameOver) { previousScale = 1f; Resume(); }
+        if (MenuOpen || gameOver || GameCleared) { previousScale = 1f; Resume(); }
         // The render texture is an Inspector-assigned asset shared by the authored scenes.
         if (Instance == this) Instance = null;
         blockedThroughFrame = -1;
