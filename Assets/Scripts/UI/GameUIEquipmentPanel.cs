@@ -6,177 +6,277 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-/// <summary>仲間の装備画面。シーンに配置済みの部品を使い、仮選択・能力プレビュー・確定を行う。</summary>
 public class GameUIEquipmentPanel : MonoBehaviour
 {
-    [SerializeField] private GameUIController controller;
-    [SerializeField] private TMP_Text header, description, pageLabel, message;
-    [SerializeField] private Button[] slotButtons, itemButtons;
-    [SerializeField] private TMP_Text[] slotLabels, itemLabels;
-    [SerializeField] private Button previousPage, nextPage, commit, back;
-    private RobotEquipment actor;
-    private EquipmentSlot slot;
-    // 仮選択中のID。確定ボタンを押すまではEquipmentSystemの装備を書き換えない。
-    private string pendingAttack, pendingDefense;
-    private int page, selected, revision = -1;
-    private float nextNavigation;
-    public RobotEquipment Actor => actor;
-    public int SelectedRow => selected;
-    public EquipmentSlot SelectedSlot => slot;
-    public string PendingAttack => pendingAttack;
-    public string PendingDefense => pendingDefense;
-    private EquipmentSystem System => EquipmentSystem.Instance;
-    // 先頭行は常に「装備を外す」。残り9行を所持品一覧として使い回す。
-    private int PageSize => itemButtons.Length - 1; // Row zero always removes the selected slot.
-    private List<EquipmentStack> Filtered() => System.Items.Where(s => s.item.slot == slot)
-        .OrderBy(s => s.item.typeId).ThenBy(s => s.item.stat).ThenBy(s => s.item.multiplierTenths).ToList();
-
-    /// <summary>仲間を選んだ時点の確定装備を仮選択へコピーして表示する。同じ画面の更新では選択を戻さない。</summary>
-    public void Show(RobotEquipment robot)
+    [Serializable]
+    public class ItemRow
     {
-        if (gameObject.activeSelf && actor == robot) return;
-        actor = robot;
-        var loadout = actor.Loadout;
-        pendingAttack = loadout.attackItemId; pendingDefense = loadout.defenseItemId;
-        slot = EquipmentSlot.Attack; page = selected = 0; nextNavigation = 0;
-        message.text = "装備を選んでから「装備を確定」を押してください";
+        public GameUIMenuButton button;
+        public TMP_Text name, effect;
+        public Image icon, equipped;
+    }
+
+    [SerializeField] private GameUIController controller;
+    [SerializeField] private GameUITheme theme;
+    [SerializeField] private GameObject overview, inventory, noEquipment, slots, discardHelp;
+    [SerializeField] private Image portrait, attribute, experienceFill;
+    [SerializeField] private TMP_Text actorName, level, experience, message, inventoryHeader, inventoryCount;
+    [SerializeField] private TMP_Text[] stats, increases;
+    [SerializeField] private Image[] increaseIcons, typeIcons;
+    [SerializeField] private ItemRow[] slotRows, inventoryRows;
+    [SerializeField] private Scrollbar scrollbar;
+    private static readonly string[] TypeOrder = { "Flying", "Aquatic", "Crustacean", "Beast", "Insect" };
+    private GameObject character;
+    private List<EquipmentStack> filtered = new List<EquipmentStack>();
+    private int slot, selected, offset, revision = -1;
+    private float nextNavigation, discardTime;
+    private bool discarded;
+    public RobotEquipment Actor { get; private set; }
+    public bool InInventory => inventory != null && inventory.activeSelf;
+    private EquipmentSystem System => EquipmentSystem.Instance;
+
+    public void Show(GameObject target)
+    {
+        if (character == target && gameObject.activeSelf) return;
+        character = target;
+        Actor = target.GetComponent<RobotEquipment>();
         gameObject.SetActive(true);
+        overview.SetActive(true);
+        inventory.SetActive(false);
+        discardHelp.SetActive(false);
+        slot = 0;
+        message.text = "";
         Refresh();
     }
-    private void OnDisable() { actor = null; }
-    private void Update() { if (actor != null && System != null && revision != System.Revision) Refresh(); }
+
+    private void OnDisable() => character = null;
+    private void Update()
+    {
+        if (character != null && System != null && revision != System.Revision) Refresh();
+    }
+
+    public void HoverSlot(int index)
+    {
+        if (Actor == null || InInventory) return;
+        slot = index;
+        Refresh();
+    }
+
     public void SelectSlot(int index)
     {
-        slot = index == 0 ? EquipmentSlot.Attack : EquipmentSlot.Defense;
-        page = selected = 0;
+        if (Actor == null || System == null) return;
+        slot = index;
+        offset = selected = 0;
+        ResetDiscard();
+        message.text = "";
+        overview.SetActive(false);
+        inventory.SetActive(true);
+        discardHelp.SetActive(true);
         Refresh();
     }
-    public void HoverItem(int row) { selected = Mathf.Clamp(row, 0, itemButtons.Length - 1); Refresh(); }
-    /// <summary>一覧の行を仮選択する。0行目は解除、その他はページ番号から所持品の位置を求める。</summary>
+
+    public void HoverItem(int row)
+    {
+        if (!InInventory || offset + row >= filtered.Count || selected == offset + row) return;
+        selected = offset + row;
+        ResetDiscard();
+        Refresh();
+    }
+
     public void SelectItem(int row)
     {
-        if (actor == null || System == null) return;
-        if (!System.CanChangeLoadout) { message.text = "戦闘中は装備を変更できません"; return; }
-        string id = null;
-        var filtered = Filtered();
-        // 解除行の分だけ1を引く。所持数は他の仲間の使用分を除いて確認する。
-        int index = page * PageSize + row - 1;
-        if (row > 0)
-        {
-            if (index < 0 || index >= filtered.Count) return;
-            id = filtered[index].item.Id;
-            if (System.AvailableCount(id, actor.ActorId) <= 0) { message.text = "この装備は他の仲間が使用中です"; return; }
-        }
-        selected = row;
-        if (slot == EquipmentSlot.Attack) pendingAttack = id; else pendingDefense = id;
-        message.text = "仮選択中です。「装備を確定」で反映します";
+        if (!InInventory || offset + row >= filtered.Count || row < 0) return;
+        selected = offset + row;
+        string id = filtered[selected].item.Id;
+        var loadout = Actor.Loadout;
+        // 同じ装備をもう一度選んだら解除し、もう片方の装備はそのまま渡す。
+        string next = id == Equipped(loadout, slot) ? null : id;
+        message.text = System.TryEquip(Actor, slot == 0 ? next : loadout.attackItemId,
+            slot == 1 ? next : loadout.defenseItemId, out string reason) ? "" : reason;
         Refresh();
     }
-    public void TurnPage(int delta)
+
+    private static string Equipped(EquipmentLoadout loadout, int index) => index == 0 ? loadout.attackItemId : loadout.defenseItemId;
+    private void ResetDiscard() { discardTime = 0; discarded = false; }
+
+    private void Move(int amount)
     {
-        int last = Mathf.Max(0, (Filtered().Count - 1) / PageSize);
-        page = Mathf.Clamp(page + delta, 0, last);
-        selected = 0;
+        if (filtered.Count == 0) return;
+        selected = Mathf.Clamp(selected + amount, 0, filtered.Count - 1);
+        offset = Mathf.Clamp(offset, Mathf.Max(0, selected - inventoryRows.Length + 1), selected);
+        ResetDiscard();
         Refresh();
     }
-    /// <summary>仮選択した両枠を管理側で再検証して確定する。戦闘中や残数不足なら理由を表示する。</summary>
-    public bool Commit()
+
+    public void Scroll(float value)
     {
-        if (System == null || actor == null) return false;
-        bool saved = System.TryEquip(actor, pendingAttack, pendingDefense, out string reason);
-        message.text = saved ? "装備を確定しました" : reason;
+        if (!InInventory) return;
+        offset = Mathf.RoundToInt((1 - value) * Mathf.Max(0, filtered.Count - inventoryRows.Length));
+        selected = Mathf.Clamp(selected, offset, offset + inventoryRows.Length - 1);
+        ResetDiscard();
         Refresh();
-        return saved;
     }
-    // 確定処理を呼ばず閉じるため、未確定の変更は次に開くときに破棄される。
-    public void Back() => controller.CloseCharacterDetails();
-    /// <summary>メニューから渡されるキーボード・ゲームパッド入力。Enter/Aは仮選択、F/Yは確定。</summary>
+
+    public void TurnPage(int direction) => Move(direction * inventoryRows.Length);
+
+    public void Back()
+    {
+        if (!InInventory) { controller.CloseCharacterDetails(); return; }
+        inventory.SetActive(false);
+        discardHelp.SetActive(false);
+        overview.SetActive(true);
+        ResetDiscard();
+        message.text = "";
+        Refresh();
+    }
+
     public void HandleInput()
     {
-        var k = Keyboard.current; var g = Gamepad.current;
-        if (g != null && g.buttonEast.wasPressedThisFrame) { Back(); return; }
-        if (k != null && k.fKey.wasPressedThisFrame || g != null && g.buttonNorth.wasPressedThisFrame) { Commit(); return; }
-        if (k != null && k.enterKey.wasPressedThisFrame || g != null && g.buttonSouth.wasPressedThisFrame) SelectItem(selected);
-        if (k != null && k.pageUpKey.wasPressedThisFrame || g != null && g.leftShoulder.wasPressedThisFrame) TurnPage(-1);
-        if (k != null && k.pageDownKey.wasPressedThisFrame || g != null && g.rightShoulder.wasPressedThisFrame) TurnPage(1);
-        Vector2 direction = g != null ? g.dpad.ReadValue() + g.leftStick.ReadValue() : Vector2.zero;
-        if (k != null)
+        if (GameUIMenuButton.Cancelled) { Back(); return; }
+        if (GameUIMenuButton.Confirmed)
         {
-            if (k.upArrowKey.isPressed || k.wKey.isPressed) direction.y++;
-            if (k.downArrowKey.isPressed || k.sKey.isPressed) direction.y--;
-            if (k.rightArrowKey.isPressed || k.dKey.isPressed) direction.x++;
-            if (k.leftArrowKey.isPressed || k.aKey.isPressed) direction.x--;
+            if (InInventory) SelectItem(selected - offset);
+            else SelectSlot(slot);
+            return;
         }
-        if (direction.sqrMagnitude < .25f) { nextNavigation = 0; return; }
-        // メニューでゲーム時間が止まっていても操作できるよう、停止の影響を受けない時間を使う。
+
+        if (InInventory)
+        {
+            float wheel = Mouse.current?.scroll.ReadValue().y ?? 0;
+            if (Mathf.Abs(wheel) > .01f) Move(wheel > 0 ? -1 : 1);
+            bool holding = Keyboard.current?.xKey.isPressed == true || Gamepad.current?.buttonWest.isPressed == true;
+            if (!holding) ResetDiscard();
+            else if (!discarded && selected < filtered.Count)
+            {
+                discardTime += Time.unscaledDeltaTime;
+                if (discardTime >= .8f)
+                {
+                    discarded = true;
+                    message.text = System.TryDiscard(Actor, filtered[selected].item.Id, out string reason) ? "装備を破棄しました" : reason;
+                    Refresh();
+                }
+            }
+        }
+
+        float vertical = GameUIMenuButton.Direction().y;
+        if (Mathf.Abs(vertical) < .5f) { nextNavigation = 0; return; }
         if (Time.unscaledTime < nextNavigation) return;
-        nextNavigation = Time.unscaledTime + .18f;
-        if (Mathf.Abs(direction.x) > .5f) SelectSlot(direction.x > 0 ? 1 : 0);
-        else if (Mathf.Abs(direction.y) > .5f)
-        {
-            int count = Mathf.Min(PageSize, Mathf.Max(0, Filtered().Count - page * PageSize)) + 1;
-            int step = direction.y > 0 ? -1 : 1;
-            selected = (selected + step + count) % count;
-            Refresh();
-        }
+        nextNavigation = Time.unscaledTime + .16f;
+        if (InInventory) Move(vertical > 0 ? -1 : 1);
+        else HoverSlot(vertical > 0 ? 0 : 1);
     }
-    private string ItemName(string id) => System.Item(id)?.DisplayName(System.LootTable) ?? "なし";
-    private string Types(TypeData main, EquipmentItem sub)
+
+    private void IconFor(Image image, string type)
     {
-        string name = main != null ? main.TypeName : "なし";
-        return sub == null || main != null && main.name == sub.typeId ? name : name + "＋" + System.LootTable.TypeName(sub.typeId);
+        int index = Array.IndexOf(TypeOrder, type);
+        image.sprite = index >= 0 ? typeIcons[index].sprite : null;
+        image.enabled = index >= 0;
     }
-    /// <summary>確定前の能力と属性を表示し、既存の一覧行へ所持品・残数・選択状態を反映する。</summary>
+
     private void Refresh()
     {
-        if (actor == null || System == null) return;
-        var attack = System.Item(pendingAttack); var defense = System.Item(pendingDefense);
-        var stats = actor.GetComponent<RobotRuntimeStats>(); stats.EnsureInitialized();
-        var data = actor.GetComponent<CompanionController>().RobotData;
-        // 現在の補正済み能力へ再度掛けず、レベル反映後・装備反映前の基礎値から計算する。
-        int hp = EquipmentMath.ScaleInteger(attack, defense, EquipmentStat.HP, stats.BaseMaxHP);
-        int damage = EquipmentMath.ScaleInteger(attack, defense, EquipmentStat.Attack, stats.BaseAttack);
-        float speed = data.MoveSpeed * EquipmentMath.Multiplier(attack, defense, EquipmentStat.MoveSpeed);
-        float interval = data.AttackInterval / EquipmentMath.Multiplier(attack, defense, EquipmentStat.AttackSpeed);
-        float range = data.AttackRange * EquipmentMath.Multiplier(attack, defense, EquipmentStat.Size);
-        string actorName = data.name == "Tiger" ? "とら" : data.name == "Bird" ? "こうもり" : data.name == "Crab" ? "かに" : data.RobotName;
-        header.text = $"{actorName}   HP {Mathf.Min(stats.CurrentHP, hp)} / {hp}    攻撃力 {damage}\n移動 {speed:0.##}m/s   攻撃間隔 {interval:0.##}秒   攻撃範囲 {range:0.##}m\n攻撃属性 {Types(actor.MainType, attack)}    防御属性 {Types(actor.MainType, defense)}";
-        slotLabels[0].text = "攻撃サブ属性\n" + ItemName(pendingAttack);
-        slotLabels[1].text = "防御サブ属性\n" + ItemName(pendingDefense);
-        for (int i = 0; i < 2; i++) slotButtons[i].image.color = i == (int)slot ? new Color32(0, 75, 102, 255) : GameUIElements.Dark;
-        var filtered = Filtered();
-        int last = Mathf.Max(0, (filtered.Count - 1) / PageSize);
-        page = Mathf.Min(page, last);
-        // 一覧は事前配置したボタンの文字と表示状態だけを切り替える。実行時にUIを生成しない。
-        for (int row = 0; row < itemButtons.Length; row++)
+        if (character == null) return;
+        RobotRuntimeStats robot = character.GetComponent<RobotRuntimeStats>();
+        robot?.EnsureInitialized();
+        var hp = character.GetComponent<IDamageable>();
+        var player = character.GetComponent<PlayerHealth>();
+        var xp = character.GetComponent<ExperienceComponent>();
+        var loadout = Actor != null ? Actor.Loadout : null;
+        EquipmentItem attack = loadout != null ? System?.Item(loadout.attackItemId) : null;
+        EquipmentItem defense = loadout != null ? System?.Item(loadout.defenseItemId) : null;
+        portrait.sprite = theme.Portrait(character);
+        actorName.text = GameUIController.NameOf(character);
+        IconFor(attribute, Actor != null && Actor.MainType != null ? Actor.MainType.name : null);
+
+        int lv = xp?.Level ?? 1;
+        level.text = "Lv." + lv;
+        var threshold = xp?.LevelData?.GetLevelInfo(lv + 1);
+        int floor = lv > 1 ? xp?.LevelData?.GetLevelInfo(lv)?.requiredExperience ?? 0 : 0;
+        int current = Mathf.Max(0, (xp?.Experience ?? 0) - floor);
+        int required = threshold != null ? Mathf.Max(1, threshold.requiredExperience - floor) : 1;
+        experience.text = threshold != null ? $"{current}/{required}" : "MAX";
+        experienceFill.fillAmount = threshold != null ? (float)current / required : 1;
+
+        stats[0].text = $"{hp.CurrentHP} / {hp.MaxHP}";
+        stats[1].text = (robot != null ? robot.Attack : player.PlayerData.Attack).ToString();
+        stats[2].text = $"{(robot != null ? robot.MoveSpeed : player.PlayerData.MoveSpeed):0.0#} m/s";
+        float interval = robot != null ? robot.AttackInterval : player.PlayerData.AttackInterval;
+        stats[3].text = $"{interval:0.0#} 秒/回";
+        stats[4].text = $"× {EquipmentMath.Multiplier(attack, defense, EquipmentStat.Size):0.0#}";
+        stats[5].text = $"× {EquipmentMath.Multiplier(attack, defense, EquipmentStat.Experience):0.0#}";
+
+        noEquipment.SetActive(Actor == null);
+        slots.SetActive(Actor != null);
+        if (Actor == null || System == null) return;
+        if (InInventory) RefreshInventory(loadout);
+        else
         {
-            int index = page * PageSize + row - 1;
-            bool visible = row == 0 || index < filtered.Count;
-            itemButtons[row].gameObject.SetActive(visible);
-            if (!visible) continue;
-            string id = row == 0 ? null : filtered[index].item.Id;
-            string pending = slot == EquipmentSlot.Attack ? pendingAttack : pendingDefense;
-            string mark = id == pending ? "● " : "   ";
-            itemLabels[row].text = mark + (row == 0 ? "装備を外す" : filtered[index].item.DisplayName(System.LootTable) + $"    残り {System.AvailableCount(id, actor.ActorId)} / 所持 {filtered[index].count}");
-            itemButtons[row].image.color = row == selected ? new Color32(0, 75, 102, 255) : GameUIElements.Dark;
-            itemButtons[row].interactable = row == 0 || System.AvailableCount(id, actor.ActorId) > 0;
+            RefreshSlot(0, attack, null, attack);
+            RefreshSlot(1, defense, attack, defense);
         }
-        pageLabel.text = $"{page + 1} / {last + 1}";
-        previousPage.interactable = page > 0; nextPage.interactable = page < last;
-        commit.interactable = System.CanChangeLoadout;
-        if (!System.CanChangeLoadout) message.text = "戦闘中は所持品の確認のみできます";
-        description.text = "←→ 装備枠   ↑↓ 所持品   Enter / A 仮選択   F / Y 確定   Esc / B 戻る";
         revision = System.Revision;
     }
-#if UNITY_EDITOR
-    // Editorで作成した部品をInspector参照へ保存するための接続処理。
-    public void Configure(GameUIController owner, TMP_Text heading, TMP_Text help, TMP_Text pages, TMP_Text notice,
-        Button[] slots, TMP_Text[] slotTexts, Button[] rows, TMP_Text[] rowTexts, Button previous, Button next, Button apply, Button cancel)
+
+    private void RefreshInventory(EquipmentLoadout loadout)
     {
-        controller = owner; header = heading; description = help; pageLabel = pages; message = notice;
-        slotButtons = slots; slotLabels = slotTexts; itemButtons = rows; itemLabels = rowTexts;
-        previousPage = previous; nextPage = next; commit = apply; back = cancel;
-        UnityEditor.EditorUtility.SetDirty(this);
+        // OrderByは同一属性内の順序を維持する。所持品の格納順が入手順。
+        filtered = System.Items.Where(s => (int)s.item.slot == slot)
+            .OrderBy(s => Array.IndexOf(TypeOrder, s.item.typeId)).ToList();
+        offset = Mathf.Clamp(offset, 0, Mathf.Max(0, filtered.Count - inventoryRows.Length));
+        selected = Mathf.Clamp(selected, offset, Mathf.Max(offset, filtered.Count - 1));
+        inventoryHeader.text = SlotName(slot);
+        inventoryCount.text = filtered.Count == 0 ? "0 件" : $"{selected + 1} / {filtered.Count}";
+        for (int i = 0; i < inventoryRows.Length; i++)
+        {
+            ItemRow row = inventoryRows[i];
+            bool visible = offset + i < filtered.Count;
+            row.button.button.gameObject.SetActive(visible);
+            if (!visible) continue;
+            var stack = filtered[offset + i];
+            var item = stack.item;
+            row.name.text = ItemName(item);
+            row.button.normal = slotRows[slot].button.normal;
+            row.button.selected = slotRows[slot].button.selected;
+            bool equipped = item.Id == Equipped(loadout, slot);
+            bool available = System.AvailableCount(item.Id, Actor.ActorId) > 0;
+            row.effect.text = $"{Effect(item)}　{(available ? $"×{stack.count}" : "他の仲間が装備中")}";
+            IconFor(row.icon, item.typeId);
+            row.equipped.enabled = equipped;
+            row.button.Highlight(offset + i == selected);
+        }
+        scrollbar.size = filtered.Count > 0 ? Mathf.Clamp01((float)inventoryRows.Length / filtered.Count) : 1;
+        scrollbar.SetValueWithoutNotify(filtered.Count > inventoryRows.Length ? 1f - (float)offset / (filtered.Count - inventoryRows.Length) : 1);
     }
-#endif
+
+    private static string SlotName(int index) => index == 0 ? "攻撃サブ属性" : "防御サブ属性";
+    private string ItemName(EquipmentItem item) => System.LootTable.TypeName(item.typeId) + (item.slot == EquipmentSlot.Attack ? " 攻撃" : " 防御");
+    private static string Effect(EquipmentItem item) => $"{EquipmentItem.StatName(item.stat)} ×{item.multiplierTenths / 10f:0.0}";
+    private void RefreshSlot(int index, EquipmentItem item, EquipmentItem first, EquipmentItem second)
+    {
+        var row = slotRows[index];
+        row.button.Highlight(slot == index);
+        row.name.text = item == null ? "なし" : ItemName(item);
+        row.effect.text = item == null ? "" : Effect(item);
+        IconFor(row.icon, item?.typeId);
+        IconFor(increaseIcons[index], item?.typeId);
+        if (item == null) { increases[index].text = ""; return; }
+
+        RobotRuntimeStats robot = character.GetComponent<RobotRuntimeStats>();
+        RobotData data = character.GetComponent<CompanionController>().RobotData;
+        float before = EquipmentMath.Multiplier(first, null, item.stat);
+        float after = EquipmentMath.Multiplier(first, second, item.stat);
+        string bonus;
+        switch (item.stat)
+        {
+            case EquipmentStat.HP:
+            case EquipmentStat.Attack:
+                int basis = item.stat == EquipmentStat.HP ? robot.BaseMaxHP : robot.BaseAttack;
+                bonus = "+" + (EquipmentMath.ScaleInteger(first, second, item.stat, basis) - EquipmentMath.ScaleInteger(first, null, item.stat, basis));
+                break;
+            case EquipmentStat.MoveSpeed: bonus = $"+{data.MoveSpeed * (after - before):0.0#} m/s"; break;
+            case EquipmentStat.AttackSpeed: bonus = $"間隔 −{data.AttackInterval / before - data.AttackInterval / after:0.0#} 秒"; break;
+            default: bonus = $"+{after - before:0.0#} 倍"; break;
+        }
+        increases[index].text = $"{ItemName(item)}　{EquipmentItem.StatName(item.stat)} {bonus}";
+    }
 }

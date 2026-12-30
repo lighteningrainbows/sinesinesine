@@ -25,6 +25,7 @@ public static class GameUISave
         public string[] clearedBosses;
         public string objective, objectiveDetail, location;
         public EquipmentSnapshot equipment;
+        public bool gameCleared;
     }
     #if UNITY_EDITOR
     public static string TestPath;
@@ -41,6 +42,17 @@ public static class GameUISave
     }
     public static Data PendingLoad { get; private set; }
     public static bool HasSave => TryRead(out _);
+
+    /// <summary>プレイ中の境目で、コンティニューと同じスロットへ保存する。</summary>
+    public static void Autosave(GameUIController ui)
+    {
+        if (ui.Player.CurrentHP <= 0) return;
+#if UNITY_EDITOR
+        if (GameUIController.SuppressModalScreensForValidation && string.IsNullOrEmpty(TestPath)) return;
+#endif
+        try { Save(ui); }
+        catch (Exception error) { Debug.LogWarning("オートセーブに失敗しました。 " + error.Message); }
+    }
     /// <summary>読み込み可能なセーブか確認する。不正な位置や装備の個数を検出したらfalseを返す。</summary>
     public static bool TryRead(out Data data)
     {
@@ -79,7 +91,8 @@ public static class GameUISave
             clearedBosses = UnityEngine.Object.FindObjectsByType<BossEncounter>()
                 .Where(b => b.IsCleared).Select(b => b.name).ToArray(),
             objective = ui.ObjectiveTitle, objectiveDetail = ui.ObjectiveDetail, location = ui.Location,
-            equipment = EquipmentSystem.Instance != null ? EquipmentSystem.Instance.Capture() : new EquipmentSnapshot()
+            equipment = EquipmentSystem.Instance != null ? EquipmentSystem.Instance.Capture() : new EquipmentSnapshot(),
+            gameCleared = ui.GameCleared
         };
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path));
         // 書き込み途中のファイルを本番として扱わないよう、一時ファイルを完成させてから置き換える。
@@ -134,5 +147,6 @@ public static class GameUISave
             if (data.clearedBosses != null && data.clearedBosses.Contains(boss.name)) boss.RestoreCleared();
         ui.SetObjective(data.objective, data.objectiveDetail, data.location);
         Physics.SyncTransforms();
+        if (data.gameCleared) ui.OpenGameClear(false);
     }
 }

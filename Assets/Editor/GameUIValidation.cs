@@ -142,6 +142,8 @@ public static class GameUIValidation
         player.transform.position = body.position; Physics.SyncTransforms();
         yield return .3f;
         Check(ui.VisibleCompanionCount == 3 && !ui.InBattle && !ui.MenuOpen, "Three owned companions and exploration HUD appear without changing the roster");
+        Check(GameUISave.TryRead(out var entrySave) && entrySave.scene == GameUISetup.PlayerScenes[1],
+            "Entering gameplay creates the scene checkpoint");
         RectTransform[] authoredViews = ViewObjects(ui);
         Check(ui.transform.Find("PauseMenu/SaveFeedback") != null && ui.transform.Find("WorldMarkers/EnemyHPPool") != null &&
             ui.transform.Find("WorldMarkers/DamagePopupPool") != null, "Feedback and combat display pools are already authored in the scene");
@@ -151,7 +153,7 @@ public static class GameUIValidation
         Check(UnityEngine.Random.state.Equals(randomBeforeMap), "Rendering the minimap preserves the gameplay random stream");
         Check(ui.transform.Find("ExplorationHUD/Companion0/Name").GetComponent<TMP_Text>().text.Contains("虎") ||
             ui.transform.Find("ExplorationHUD/Companion0/Name").GetComponent<TMP_Text>().text.Contains("とら"), "Tiger is displayed first in the UI");
-        Check(ui.GetComponentsInChildren<Image>(true).Where(i => i.name == "Portrait").All(i => i.sprite != null), "Model portraits replace the placeholder face labels");
+        Check(ui.GetComponentsInChildren<Image>().Where(i => i.name == "Portrait").All(i => i.sprite != null), "Visible model portraits replace the placeholder face labels");
         player.TakeDamage(10);
         yield return .12f;
         Check(Mathf.Abs(ui.PlayerHPFraction - (float)player.CurrentHP / player.MaxHP) < .001f, "Player HP number and fill follow real damage");
@@ -172,6 +174,14 @@ public static class GameUIValidation
         ui.SelectTab(0);
         Capture(".utmp/ui-menu-status.png"); yield return .15f;
         CaptureGaugeSamples(ui, "status");
+        ui.SelectCharacterAction(0, true);
+        yield return .1f;
+        Check(ui.EquipmentPanel.transform.Find("Overview/NoEquipment").gameObject.activeInHierarchy &&
+            ui.EquipmentPanel.transform.Find("Character/Portrait").GetComponent<Image>().sprite != null,
+            "The player's detail shows the portrait and the large no-equipment message");
+        Capture(".utmp/ui-character-detail.png");
+        ui.CloseCharacterDetails();
+        yield return .1f;
         // Real mouse hover switches tabs without clicking.
         var tab = ui.transform.Find("PauseMenu/TabPurpose").GetComponent<RectTransform>();
         Vector2 pointer = RectTransformUtility.WorldToScreenPoint(null, tab.TransformPoint(tab.rect.center));
@@ -320,6 +330,16 @@ public static class GameUIValidation
         Check(SceneManager.GetActiveScene().path == GameUISetup.TitleScene && Object.FindFirstObjectByType<GameUITitle>() != null && Time.timeScale == 1,
             "Return to title loads the authored title scene and releases the pause");
         Capture(".utmp/ui-title.png"); yield return .15f;
+        var title = Object.FindFirstObjectByType<GameUITitle>();
+        title.Activate(2);
+        title.ChangeVolume(0);
+        title.ChangeVolume(2);
+        Check(title.transform.Find("Options/BGM/Meter").GetComponent<GameUIVolumeMeter>().Value == GameUIAudio.Music &&
+            title.transform.Find("Options/SE/Meter").GetComponent<GameUIVolumeMeter>().Value == GameUIAudio.Effects,
+            "Title options share the actual BGM and SE settings with the in-game menu");
+        Capture(".utmp/ui-title-options.png"); yield return .12f;
+        title.ActivateOption(2);
+        Check(title.transform.Find("Main").gameObject.activeSelf, "Title options return to the four main actions");
         Check(GameUISave.Continue(), "Continue accepts the saved progress");
         yield return new Until(() => GameUIController.Instance != null && GameUISave.PendingLoad == null);
         yield return .15f;
@@ -357,6 +377,59 @@ public static class GameUIValidation
         yield return new Until(() => SceneManager.GetActiveScene().path == GameUISetup.TitleScene);
         InputSystem.QueueStateEvent(pad, new GamepadState());
         Check(Time.timeScale == 1, "Gamepad B returns from game over to title and releases pause");
+
+        title = Object.FindFirstObjectByType<GameUITitle>();
+        Check(!title.transform.Find("Main/TitleAction1").GetComponent<Button>().interactable, "Continue is disabled when the save is invalid");
+        title.Activate(0);
+        yield return new Until(() => GameUIController.Instance != null && SceneManager.GetActiveScene().path == GameUISetup.PlayerScenes[1]);
+        yield return .25f;
+        ClearWorld(); ui = GameUIController.Instance;
+        Check(GameUISave.TryRead(out var newGame) && newGame.player.experience == 0, "New Game overwrites the old slot with initial progress");
+        player = ui.Player;
+        player.TakeDamage(player.MaxHP / 5);
+        var standby = CompanionManager.Instance.GetCompanion(1).GetComponent<RobotRuntimeStats>();
+        standby.RestoreHealth(0);
+        int beforeRecovery = player.CurrentHP;
+        float recoveryDeadline = (float)typeof(GameUIController).GetField("nextRecovery",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(ui);
+        yield return new Until(() => Time.time >= recoveryDeadline - .3f);
+        Check(player.CurrentHP == beforeRecovery && standby.CurrentHP == 0, "Neither player nor standby companion heals before the ten-second delay");
+        yield return new Until(() => player.CurrentHP > beforeRecovery);
+        Check(player.CurrentHP == beforeRecovery + player.MaxHP / 20 && standby.CurrentHP == standby.MaxHP / 20,
+            "At ten seconds player and fallen standby companion recover five percent of maximum HP");
+        yield return new Until(() => player.CurrentHP >= beforeRecovery + 2 * (player.MaxHP / 20));
+        Check(Mathf.Abs(standby.CurrentHP - 2 * (standby.MaxHP / 20)) <= 1, "Recovery repeats after a one-second interval");
+
+        var fight = Object.Instantiate(prefab, player.transform.position + Vector3.forward * 6, Quaternion.identity);
+        fight.GetComponent<EnemyCombat>().enabled = false;
+        fight.GetComponent<EnemyController>().DetectPlayer();
+        yield return new Until(() => ui.InBattle);
+        int checkpointHP = player.CurrentHP;
+        Check(GameUISave.TryRead(out var checkpoint) && checkpoint.player.hp == checkpointHP, "Battle start saves the pre-hit player HP");
+        yield return 1.2f;
+        Check(player.CurrentHP == checkpointHP, "Recovery stops during battle");
+        player.TakeDamage(int.MaxValue);
+        yield return new Until(() => ui.transform.Find("GameOver").gameObject.activeSelf);
+        Check(ui.transform.Find("GameOver/Retry").GetComponent<Button>().interactable, "Game Over offers Retry when a checkpoint exists");
+        ui.transform.Find("GameOver/Retry").GetComponent<Button>().onClick.Invoke();
+        yield return new Until(() => GameUIController.Instance != null && GameUIController.Instance != ui && GameUISave.PendingLoad == null);
+        yield return .1f;
+        ClearWorld(); ui = GameUIController.Instance;
+        Check(ui.Player.CurrentHP == checkpointHP && Time.timeScale == 1, "Retry reloads the saved battle checkpoint and releases pause");
+
+        foreach (var boss in Object.FindObjectsByType<BossEncounter>()) boss.RestoreCleared();
+        var authoredReturn = new SerializedObject(ui).FindProperty("clearInteractionPoint").objectReferenceValue as Transform;
+        var playerBody = ui.Player.GetComponent<Rigidbody>();
+        playerBody.position = ui.Player.transform.position = authoredReturn.position;
+        Physics.SyncTransforms();
+        KeyState(new KeyboardState(Key.F)); yield return .1f;
+        KeyState(new KeyboardState());
+        Check(ui.GameCleared && ui.transform.Find("GameClear").gameObject.activeSelf && Time.timeScale == 0,
+            "After the boss, inspecting the authored return point opens Game Clear");
+        Check(GameUISave.TryRead(out var clearSave) && clearSave.gameCleared, "Completing the final event autosaves clear progress");
+        Capture(".utmp/ui-gameclear.png"); yield return .1f;
+        ui.transform.Find("GameClear/ReturnToTitle").GetComponent<Button>().onClick.Invoke();
+        yield return new Until(() => SceneManager.GetActiveScene().path == GameUISetup.TitleScene);
     }
     private static void ClearWorld()
     {

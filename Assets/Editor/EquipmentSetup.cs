@@ -109,13 +109,6 @@ public static class EquipmentSetup
         var ui = roots.SelectMany(r => r.GetComponentsInChildren<GameUIController>(true)).FirstOrDefault();
         if (ui == null) return;
         var settings = new SerializedObject(ui);
-        var panel = settings.FindProperty("equipmentPanel").objectReferenceValue as GameUIEquipmentPanel;
-        if (panel == null)
-        {
-            var theme = settings.FindProperty("theme").objectReferenceValue as GameUITheme;
-            panel = BuildPanel(ui, theme);
-            settings.FindProperty("equipmentPanel").objectReferenceValue = panel;
-        }
         if (settings.FindProperty("equipmentResult").objectReferenceValue == null)
         {
             var result = ui.transform.Find("ExplorationHUD/BattleResult/Equipment").GetComponent<TMP_Text>();
@@ -127,58 +120,6 @@ public static class EquipmentSetup
         }
         settings.ApplyModifiedPropertiesWithoutUndo();
         EditorUtility.SetDirty(ui);
-    }
-    /// <summary>装備画面と16個のボタンを編集時に作成し、参照とイベントをシーンへ保存する。</summary>
-    private static GameUIEquipmentPanel BuildPanel(GameUIController ui, GameUITheme theme)
-    {
-        var root = Rect(ui.transform.Find("PauseMenu/StatusPage"), "EquipmentPanel", 0, 0, 1040, 770);
-        Image(root, "Background", null, 0, 0, 1040, 770, Dark);
-        var panel = root.gameObject.AddComponent<GameUIEquipmentPanel>();
-        var header = Text(root, "CharacterAndPreview", "", theme, 10, 0, 1020, 116, 23);
-        header.textWrappingMode = TextWrappingModes.Normal;
-        var slots = new Button[2]; var slotTexts = new TMP_Text[2];
-        for (int i = 0; i < 2; i++)
-        {
-            slots[i] = Control(root, "Slot" + i, i * 530, 124, 510, 82);
-            slotTexts[i] = Text(slots[i].transform, "Label", "", theme, 12, 5, 486, 72, 21);
-            slotTexts[i].textWrappingMode = TextWrappingModes.Normal;
-            EquipmentUIButton.Bake(slots[i], panel, EquipmentUIButton.ActionKind.Slot, i);
-        }
-        Text(root, "InventoryHeading", "所持装備（同じものは個数で表示）", theme, 10, 215, 1020, 32, 23);
-        // 解除1行＋所持品9行を先に配置する。ページ切り替えではこれらの部品を使い回す。
-        var rows = new Button[10]; var labels = new TMP_Text[10];
-        for (int i = 0; i < rows.Length; i++)
-        {
-            rows[i] = Control(root, "Item" + i, 0, 251 + i * 39, 1040, 36);
-            labels[i] = Text(rows[i].transform, "Label", "", theme, 12, 3, 1016, 30, 22);
-            EquipmentUIButton.Bake(rows[i], panel, EquipmentUIButton.ActionKind.Item, i);
-        }
-        var message = Text(root, "Notice", "", theme, 10, 647, 1020, 30, 21);
-        message.color = Cyan;
-        var help = Text(root, "Controls", "", theme, 10, 680, 1020, 25, 17);
-        var previous = Control(root, "PreviousPage", 0, 716, 120, 45);
-        var pages = Text(root, "PageNumber", "1 / 1", theme, 133, 723, 130, 32, 22);
-        var next = Control(root, "NextPage", 270, 716, 120, 45);
-        var apply = Control(root, "ConfirmEquipment", 500, 716, 260, 45);
-        var cancel = Control(root, "CancelEquipment", 780, 716, 260, 45);
-        Text(previous.transform, "Label", "前へ", theme, 20, 6, 95, 32, 22);
-        Text(next.transform, "Label", "次へ", theme, 20, 6, 95, 32, 22);
-        Text(apply.transform, "Label", "装備を確定", theme, 58, 6, 190, 32, 22);
-        Text(cancel.transform, "Label", "戻る", theme, 100, 6, 150, 32, 22);
-        EquipmentUIButton.Bake(previous, panel, EquipmentUIButton.ActionKind.Page, -1);
-        EquipmentUIButton.Bake(next, panel, EquipmentUIButton.ActionKind.Page, 1);
-        EquipmentUIButton.Bake(apply, panel, EquipmentUIButton.ActionKind.Commit);
-        EquipmentUIButton.Bake(cancel, panel, EquipmentUIButton.ActionKind.Back);
-        panel.Configure(ui, header, help, pages, message, slots, slotTexts, rows, labels, previous, next, apply, cancel);
-        root.gameObject.SetActive(false);
-        return panel;
-    }
-    private static Button Control(Transform parent, string name, float x, float y, float w, float h)
-    {
-        var button = Button(parent, name, null, x, y, w, h, null);
-        button.image.color = Dark;
-        var outline = button.gameObject.AddComponent<Outline>();
-        outline.effectColor = new Color32(0, 176, 240, 160); outline.effectDistance = new Vector2(1, -1);
-        return button;
+        DecemberUISetup.ConfigureGameplay(ui, new SerializedObject(ui).FindProperty("theme").objectReferenceValue as GameUITheme);
     }
 }

@@ -87,6 +87,35 @@ public class EquipmentSystem : MonoBehaviour
     }
     private bool CheckSlot(string id, EquipmentSlot slot, string actorId) => string.IsNullOrEmpty(id) ||
         Item(id) != null && Item(id).slot == slot && AvailableCount(id, actorId) > 0;
+
+    /// <summary>選択した装備を1個破棄する。他の仲間に割り当てた分は保護する。</summary>
+    public bool TryDiscard(RobotEquipment actor, string id, out string reason)
+    {
+        reason = null;
+        if (actor == null || !CanChangeLoadout)
+        {
+            reason = "戦闘中は装備を破棄できません";
+            return false;
+        }
+        var stack = items.FirstOrDefault(s => s.item.Id == id);
+        if (stack == null || AvailableCount(id, actor.ActorId) <= 0)
+        {
+            reason = "他の仲間が装備している分は破棄できません";
+            return false;
+        }
+        // 空きがあれば先にその1個を破棄する。本人の装備しか残っていなければ外す。
+        if (AvailableCount(id) == 0)
+        {
+            var loadout = loadouts.Find(l => l.actorId == actor.ActorId);
+            if (stack.item.slot == EquipmentSlot.Attack) loadout.attackItemId = null;
+            else loadout.defenseItemId = null;
+        }
+        if (--stack.count == 0) items.Remove(stack);
+        Notify();
+        actor.RefreshSize();
+        actor.GetComponent<RobotRuntimeStats>()?.EnsureInitialized();
+        return true;
+    }
     /// <summary>現在の状態を複製してセーブへ渡す。保存後の装備変更とデータを共有しない。</summary>
     public EquipmentSnapshot Capture() => new EquipmentSnapshot
     {
